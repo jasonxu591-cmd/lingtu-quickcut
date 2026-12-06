@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>剪辑任务 · 灵途</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script type="module" src="/dashboard.js"></script>
+</head>
+<body>
+  <header class="top"><div class="frame"><span class="brand">灵途工作流</span><span id="connection">正在连接</span></div></header>
+  <main class="frame">
+    <div class="heading">
+      <div><h1>剪辑任务</h1><p>查看项目进展，选择要打开的剪辑工程。</p></div>
+      <button type="button" id="refresh">刷新</button>
+    </div>
+    <section aria-label="任务列表" class="board">
+      <div class="filters">
+        <nav id="filters" aria-label="按状态筛选"></nav>
+        <input id="search" type="search" placeholder="搜索项目" aria-label="搜索项目">
+      </div>
+      <p id="notice" role="status" hidden></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">项目</th><th scope="col">状态</th><th scope="col">当前步骤</th><th scope="col">最后更新</th><th scope="col">工程</th></tr></thead>
+          <tbody id="projects"></tbody>
+        </table>
+      </div>
+      <p id="empty" hidden></p>
+    </section>
+  </main>
+</body>
+</html>

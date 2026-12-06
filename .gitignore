@@ -1,0 +1,23 @@
+node_modules/
+output/
+/web/demo/
+.DS_Store
+.tools/
+/web/input/
+
+# Local video archives
+/交付目录/*
+!/交付目录/.gitkeep
+
+# Local media analysis
+/web/.tmp_analysis/
+/web/.tmp_ref_analysis/
+
+# Downloaded Noto 3D emoji PNGs
+/web/assets/emoji/noto-emoji/3D/png/512/
+
+# Keep local templates out of the public edition
+/templates/
+
+# Local backups created by the Lingtu CLI
+/.agents/.lingtu-skill-backups/
