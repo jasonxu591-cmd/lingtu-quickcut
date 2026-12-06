@@ -1,34 +1,37 @@
-# 灵途快剪
+# 灵途快剪 · Lingtu QuickCut
 
-**当前版本 0.1**
+**当前版本 0.1** · [快速开始](#快速开始) · [联系我们](#联系我们)
 
-把素材发给 Codex，就能参考样片剪一条，也能一次剪多条。剪好先看，满意了再导出。
+把参考视频和自己的素材交给 Codex，灵途快剪会在本地生成可编辑的 OpenFilm 工程。你可以在任务面板跟踪多条视频的进度，用 OpenFilm Studio 核对画面、剪点和字幕，确认后再导出。
 
-- **AI 视频复刻**：参考样片的开场、节奏和字幕，用自己的素材剪出类似的视频。
-- **AI 批量剪辑**：一次提交多条原片，按共用要求逐条剪辑并预览确认。
+![灵途快剪任务面板，展示剪辑中、待预览和已导出的示例项目](docs/images/dashboard-preview.png)
+
+## 可以用它做什么
+
+- **参考视频剪辑**。拆解参考片的开场、镜头节奏和字幕，用自己的素材剪出新视频。
+- **批量剪辑**。一次提交多条素材，按共用要求制作，在任务面板逐条预览和确认。
+- **录屏口播剪辑**。保留原声，整理剪点和字幕，按需导出带字幕的 MP4。
 
 ## 快速开始
 
-1. 克隆仓库，在 Codex 中打开项目根目录。本机准备 Node.js 22.2+ 和 npm，并自行安装 FFmpeg（包含 FFprobe）。macOS 可运行 `brew install ffmpeg`，其他平台参考 [FFmpeg 下载页](https://ffmpeg.org/download.html)。安装后用 `ffmpeg -version` 和 `ffprobe -version` 确认两个命令都能从系统 PATH 找到。生成浏览器预览代理需要支持 `-enc_time_base demux` 的 FFmpeg。首次运行 OpenFilm 0.5.3 需要联网下载 Chromium。
-2. 在项目根目录运行以下命令。npm 会按锁文件安装 OpenFilm 0.5.3 及其他依赖。
+1. 准备 Node.js 22.2+、npm 和 FFmpeg（含 FFprobe）。macOS 可运行 `brew install ffmpeg`。用 `ffmpeg -version` 和 `ffprobe -version` 确认命令可用。生成浏览器预览代理需要支持 `-enc_time_base demux` 的 FFmpeg。 [FFmpeg 下载页](https://ffmpeg.org/download.html)
+2. 克隆仓库，用 Codex 打开 `lingtu-quickcut` 文件夹，并安装依赖。
 
    ```sh
+   git clone https://github.com/jasonxu591-cmd/lingtu-quickcut.git
+   cd lingtu-quickcut
    npm --prefix web ci
    ```
 
-3. 把参考视频、原素材或公开作品链接发给 Codex，并说明剪辑风格、批量范围和交付要求。
-4. 运行 `npm --prefix web run dashboard`，打开 [本地任务面板](http://127.0.0.1:4318)。项目进入「待预览」后，点击「打开工程」，在 Studio 查看剪辑、字幕和画面。确认当前预览后再导出。
+   npm 会按锁文件安装 OpenFilm 0.5.3。首次运行 OpenFilm 需要联网下载 Chromium。
+3. 把素材和剪辑要求交给 Codex。例如「参考这条视频的开场和镜头节奏，用我上传的素材剪一条，先给我预览工程。」
+4. 运行 `npm --prefix web run dashboard` 并打开任务面板。项目进入「待预览」后，点击「打开工程」，在 Studio 确认画面和字幕，再导出。 [本地任务面板](http://127.0.0.1:4318)
 
-需要从公开作品链接下载素材或用灵途创作生成图片时，Codex 会先检查灵途 CLI。缺少 CLI 时会提示安装。使用本地素材剪辑可以跳过这一步。 [灵途 CLI 安装指南](https://login.lingtuzaowu.com/cli#install-guide)
-
-可以直接这样发任务：
-
-- 「参考这条视频的开场和镜头节奏，用我上传的素材做一条，先给我预览工程。」
-- 「把这 5 条原片剪成竖屏口播视频，校对字幕，全部剪好后我逐条确认。」
+想先试跑完整流程，可以使用项目自带的 [本地演示](#运行本地演示)。
 
 ## 灵途 CLI 和项目技能
 
-项目随附两项 Codex 技能，分别用于下载公开作品和调用灵途创作。打开项目即可使用仓库里的技能。使用这些服务前，需要安装灵途 CLI。安装后重新打开终端，运行 `lingtu --version` 检查。Windows 使用 `lingtu-cli.exe`。 [灵途 CLI 安装指南](https://login.lingtuzaowu.com/cli#install-guide)
+项目随附 [公开媒体下载](.agents/skills/lingtu-link2-media-download/SKILL.md) 和 [灵途创作](.agents/skills/lingtu-content-create/SKILL.md) 两项 Codex 技能。第一次用公开作品链接下载素材或生成图片时，Codex 会检查灵途 CLI，并在需要时提示安装。只用本地素材剪辑可以跳过。安装后重新打开终端，运行 `lingtu --version` 检查。Windows 使用 `lingtu-cli.exe`。 [灵途 CLI 安装指南](https://login.lingtuzaowu.com/cli#install-guide)
 
 需要同时升级 CLI 和同步本项目的技能时，在项目根目录运行：
 
@@ -217,7 +220,9 @@ Google Noto Emoji 素材沿用上游许可。[Google Noto Emoji 许可证](web/a
 
 ## 联系我们
 
-使用中遇到问题，可以联系灵途 AI 团队。 [官方联系方式](https://ailingtu.com/contact)
+使用中遇到问题，欢迎扫码或搜索微信号 `yh8000m` 联系灵途 AI 团队。 [官方联系方式](https://ailingtu.com/contact)
+
+<img src="docs/images/wechat-qr.png" width="220" alt="联系灵途 AI 团队的微信二维码">
 
 ## 灵途产品与相关链接
 
