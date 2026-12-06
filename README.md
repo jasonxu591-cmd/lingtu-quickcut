@@ -15,15 +15,19 @@
 ## 快速开始
 
 1. 准备 Node.js 22.2+、npm 和 FFmpeg（含 FFprobe）。macOS 可运行 `brew install ffmpeg`。用 `ffmpeg -version` 和 `ffprobe -version` 确认命令可用。生成浏览器预览代理需要支持 `-enc_time_base demux` 的 FFmpeg。 [FFmpeg 下载页](https://ffmpeg.org/download.html)
-2. 克隆仓库，用 Codex 打开 `lingtu-quickcut` 文件夹，并安装依赖。
+2. 下载页面顶部的 ZIP 并解压。macOS 上如果终端的 `unzip` 提示中文文件名乱码或 `Illegal byte sequence`，可以在 ZIP 所在目录运行：
 
    ```sh
-   git clone https://github.com/jasonxu591-cmd/lingtu-quickcut.git
-   cd lingtu-quickcut
+   ditto -x -k lingtu-quickcut-V0.1.zip .
+   ```
+
+   用 Codex 打开解压后的 `lingtu-quickcut-V0.1` 文件夹，并在该目录运行：
+
+   ```sh
    npm --prefix web ci
    ```
 
-   npm 会按锁文件安装 OpenFilm 0.5.3。首次运行 OpenFilm 需要联网下载 Chromium。
+   也可以运行 `git clone https://github.com/jasonxu591-cmd/lingtu-quickcut.git` 获取最新版，在克隆后的项目根目录运行同一条安装命令。npm 会按锁文件安装 OpenFilm 0.5.3。首次运行 OpenFilm 需要联网下载 Chromium。
 3. 把素材和剪辑要求交给 Codex。例如「参考这条视频的开场和镜头节奏，用我上传的素材剪一条，先给我预览工程。」
 4. 运行 `npm --prefix web run dashboard` 并打开任务面板。项目进入「待预览」后，点击「打开工程」，在 Studio 确认画面和字幕，再导出。 [本地任务面板](http://127.0.0.1:4318)
 
@@ -57,15 +61,15 @@ lingtu update --skills-directory .agents/skills
 
 ## 运行本地演示
 
-在 macOS 上可用合成素材试跑完整流程。
+在 macOS 上可用合成素材试跑完整流程。运行前用 `say -v '?'` 确认系统语音列表中有 Tingting（婷婷）。如果没有，先在系统设置的朗读语音中下载婷婷。
 
 ```sh
 npm --prefix web run demo
 ```
 
-演示使用 macOS `say` 的 Tingting 音色、本地合成的杯子占位视频和测试音轨，不调用付费服务。演示配音分句生成，根据每句真实时长确定剪点；这是句级对齐，不是逐字强制对齐。原始演示素材在 `web/demo/assets/`，配置在 `web/demo/project.json`。
+演示使用 macOS `say` 的 Tingting 音色、本地合成的杯子占位视频和测试音轨，不调用付费服务。演示配音分句生成，根据每句真实时长确定剪点；这是句级对齐，不是逐字强制对齐。脚本会在 `web/demo/assets/` 生成素材，并写入 `web/demo/project.json`。
 
-第一次运行输出 `web/output/demo/demo.mp4`，并自动执行完整解码检查。再次运行使用带时间戳的新目录，避免覆盖编辑结果。也可用 `npm --prefix web run demo -- web/output/my-demo` 指定新目录。
+第一次运行输出 `web/output/demo/demo.mp4`，并自动执行完整解码检查。任务面板只扫描 `交付目录/`，默认演示输出在 `web/output/`，请用下方的 Studio 命令打开演示工程。再次运行使用带时间戳的新目录，避免覆盖编辑结果。也可用 `npm --prefix web run demo -- web/output/my-demo` 指定新目录。
 
 ```sh
 # 打开 Studio，可修改镜头、字幕、构图和音量
