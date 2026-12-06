@@ -1,6 +1,6 @@
 # 灵途快剪 · Lingtu QuickCut
 
-**当前版本 0.1** · [快速开始](#快速开始) · [联系我们](#联系我们)
+**当前版本 V0.1** · [下载 V0.1 ZIP](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases/download/V0.1/lingtu-quickcut-V0.1.zip) · [快速开始](#快速开始) · [联系我们](#联系我们)
 
 把参考视频和自己的素材交给 Codex，灵途快剪会在本地生成可编辑的 OpenFilm 工程。你可以在任务面板跟踪多条视频的进度，用 OpenFilm Studio 核对画面、剪点和字幕，确认后再导出。
 
