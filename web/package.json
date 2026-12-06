@@ -1,10 +1,11 @@
 {
   "name": "openfilm-remix-mvp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
+    "postinstall": "node scripts/customize-openfilm-studio.mjs",
     "demo": "node scripts/demo.mjs",
     "build": "node scripts/build.mjs",
     "render": "node scripts/openfilm.mjs render",
@@ -14,9 +15,13 @@
     "check": "node scripts/openfilm.mjs look",
     "verify": "node scripts/verify.mjs",
     "edit-recording": "node scripts/edit-recording.mjs",
-    "emoji": "node scripts/emoji.mjs"
+    "emoji": "node scripts/emoji.mjs",
+    "template": "node scripts/apply-template.mjs"
   },
   "dependencies": {
     "openfilm": "0.5.3"
+  },
+  "engines": {
+    "node": ">=22.13.0"
   }
 }

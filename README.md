@@ -1,10 +1,10 @@
 # 灵途快剪 · Lingtu QuickCut
 
-**当前版本 V0.1** · [下载 V0.1 ZIP](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases/download/V0.1/lingtu-quickcut-V0.1.zip) · [快速开始](#快速开始) · [联系我们](#联系我们)
+**当前版本 V0.2** · [下载 V0.2 ZIP](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases/download/V0.2/lingtu-quickcut-V0.2.zip) · [快速开始](#快速开始) · [联系我们](#联系我们)
 
 把参考视频和自己的素材交给 Codex，灵途快剪会在本地生成可编辑的 OpenFilm 工程。你可以在任务面板跟踪多条视频的进度，用 OpenFilm Studio 核对画面、剪点和字幕，确认后再导出。
 
-![灵途快剪任务面板，展示剪辑中、待预览和已导出的示例项目](docs/images/dashboard-preview.png)
+![V0.1 任务面板示意图](docs/images/dashboard-preview.png)
 
 ## 可以用它做什么
 
@@ -14,14 +14,14 @@
 
 ## 快速开始
 
-1. 准备 Node.js 22.2+、npm 和 FFmpeg（含 FFprobe）。macOS 可运行 `brew install ffmpeg`。用 `ffmpeg -version` 和 `ffprobe -version` 确认命令可用。生成浏览器预览代理需要支持 `-enc_time_base demux` 的 FFmpeg。 [FFmpeg 下载页](https://ffmpeg.org/download.html)
+1. 准备 Node.js 22.13+、npm 和 FFmpeg（含 FFprobe）。macOS 可运行 `brew install ffmpeg`。用 `ffmpeg -version` 和 `ffprobe -version` 确认命令可用。生成浏览器预览代理需要支持 `-enc_time_base demux` 的 FFmpeg。 [FFmpeg 下载页](https://ffmpeg.org/download.html)
 2. 下载页面顶部的 ZIP 并解压。macOS 上如果终端的 `unzip` 提示中文文件名乱码或 `Illegal byte sequence`，可以在 ZIP 所在目录运行：
 
    ```sh
-   ditto -x -k lingtu-quickcut-V0.1.zip .
+   ditto -x -k lingtu-quickcut-V0.2.zip .
    ```
 
-   用 Codex 打开解压后的 `lingtu-quickcut-V0.1` 文件夹，并在该目录运行：
+   用 Codex 打开解压后的 `lingtu-quickcut-V0.2` 文件夹，并在该目录运行：
 
    ```sh
    npm --prefix web ci
@@ -29,7 +29,7 @@
 
    也可以运行 `git clone https://github.com/jasonxu591-cmd/lingtu-quickcut.git` 获取最新版，在克隆后的项目根目录运行同一条安装命令。npm 会按锁文件安装 OpenFilm 0.5.3。首次运行 OpenFilm 需要联网下载 Chromium。
 3. 把素材和剪辑要求交给 Codex。例如「参考这条视频的开场和镜头节奏，用我上传的素材剪一条，先给我预览工程。」
-4. 运行 `npm --prefix web run dashboard` 并打开任务面板。项目进入「待预览」后，点击「打开工程」，在 Studio 确认画面和字幕，再导出。 [本地任务面板](http://127.0.0.1:4318)
+4. 运行 `npm --prefix web run dashboard` 并打开任务面板。工程生成后，点击任务卡片，在 Studio 确认画面和字幕，再导出。 [本地任务面板](http://127.0.0.1:4318)
 
 想先试跑完整流程，可以使用项目自带的 [本地演示](#运行本地演示)。
 
@@ -92,17 +92,23 @@ npm --prefix web run verify -- web/output/demo
 
 ## 剪辑任务面板
 
-在工作流目录运行 `npm --prefix web run dashboard`，再访问 [本机面板](http://127.0.0.1:4318)。面板每 4 秒同步一次归档，可搜索项目、按状态筛选，并打开当前工程。它优先使用 `02-剪辑工程/latest`，兼容旧版工程和同一归档下的多条视频。检查和导出在后台运行。
+在工作流目录运行 `npm --prefix web run dashboard`，再访问 [本机面板](http://127.0.0.1:4318)。「剪辑任务」可搜索项目并按状态或日期筛选，支持批量移除任务列表条目。打开工程时优先使用 `02-剪辑工程/latest`，兼容旧版工程和同一归档下的多条视频。面板会监听归档变化并自动刷新。
 
 项目进入脚本化剪辑、检查、导出或成片校验时，面板自动显示正在执行的步骤。归档已有的视频和工程也会显示。素材分析、校对字幕或其他脚本外步骤用 `npm --prefix web run task` 登记，例如：
 
 ```sh
 npm --prefix web run task -- "交付目录/YYYYMMDD_主题" editing "正在校正字幕"
 npm --prefix web run task -- "交付目录/YYYYMMDD_主题" paused "等待补充素材"
-npm --prefix web run task -- "交付目录/YYYYMMDD_主题" review "当前工程已更新，等待确认"
+npm --prefix web run task -- "交付目录/YYYYMMDD_主题" ready "当前工程已更新，等待确认"
 ```
 
-脚本异常退出会标记为「意外中断」。手动登记的「剪辑中」超过 30 分钟未更新时也会标记，并显示原因。打开工程后仍按原流程确认和导出；归档成片后会显示「已导出」。
+脚本异常退出会标记为「意外中断」。手动登记的「剪辑中」超过 30 分钟未更新时也会标记，并显示原因。成片归档后，任务会显示「已导出」。
+
+「成品库」可按日期筛选和在线播放成片，同一项目有多条成片时可在播放器里切换。macOS 支持打开归档目录，以及在确认后将选定的成片移到废纸篓。
+
+任务状态存储在项目根目录的 `.workflow/projects.sqlite`。升级后会自动读取旧版任务状态文件，备份时请一并保留数据库。
+
+「剪辑模板」可浏览本地模板。公开版的模板库初始为空。将自己有权使用的模板放在项目根目录的 `templates/<模板名>/`，每个模板需有 `template.json`，至少填写 `id`、`name`、`description` 和相对于模板目录的 `entry`。可选的 `preview.html` 和 `preview.jpg` 用于面板预览。运行 `npm --prefix web run template -- --list` 查看模板，或运行 `npm --prefix web run template -- 模板名 源工程目录 新输出目录` 应用模板。
 
 ## 从素材配置生成工程
 
@@ -169,7 +175,7 @@ web/output/product-v1/
 
 `manifest.json` 和根目录 SRT 是生成时快照。后续在 Studio 修改时间线或字幕后，请从 Studio 导出最新字幕并保存命名版本；快照不会自动更新。
 
-## 0.1 版本的剪辑确认
+## 剪辑确认
 
 Codex 根据素材和剪辑要求生成工程。OpenFilm Studio 用于编辑时间线、检查画面和渲染成片。确认前逐条审看镜头、字幕和声音，尤其是长字幕、横屏裁切以及自动识别的口播内容。
 

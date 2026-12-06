@@ -3,31 +3,108 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>剪辑任务 · 灵途</title>
+  <title>灵途快剪 · 剪辑任务</title>
+  <link rel="icon" type="image/png" sizes="128x128" href="/quickcut-icon.png">
   <link rel="stylesheet" href="/dashboard.css">
+  <link rel="stylesheet" href="/components/dropdown.css">
+  <link rel="stylesheet" href="/components/cli-status.css">
+  <link rel="stylesheet" href="/components/confirm-dialog.css">
   <script type="module" src="/dashboard.js"></script>
 </head>
 <body>
-  <header class="top"><div class="frame"><span class="brand">灵途工作流</span><span id="connection">正在连接</span></div></header>
-  <main class="frame">
-    <div class="heading">
-      <div><h1>剪辑任务</h1><p>查看项目进展，选择要打开的剪辑工程。</p></div>
-      <button type="button" id="refresh">刷新</button>
+  <header class="top">
+    <div class="frame top-inner">
+      <div class="brand">
+        <img class="brand-icon" src="/quickcut-icon.png" width="42" height="42" alt="">
+        <span class="brand-copy">灵途快剪</span>
+      </div>
+      <nav class="view-nav" aria-label="工作台视图">
+        <a href="/tasks" data-view="edit" aria-current="page">剪辑任务</a>
+        <a href="/delivery" data-view="delivery">成品库</a>
+        <a href="/templates" data-view="templates">剪辑模板</a>
+      </nav>
+      <div class="sync">
+        <button type="button" id="refresh" aria-label="立即刷新" title="立即刷新">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 7v5h-5M4 17v-5h5M6.1 7a7 7 0 0 1 11.8-1L20 9M4 15l2.1 3A7 7 0 0 0 17.9 17"/>
+          </svg>
+        </button>
+        <button type="button" class="cli-status" id="cli-status" data-state="checking" aria-label="灵途 CLI，检测中">
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m4 17 6-6-6-6m8 14h8"></path>
+          </svg>
+          <span>CLI</span>
+          <span class="cli-status-details" aria-live="polite"><span class="cli-status-label">检测中</span></span>
+        </button>
+      </div>
     </div>
-    <section aria-label="任务列表" class="board">
+  </header>
+  <p id="toast" role="status" aria-atomic="true"></p>
+  <dialog id="cli-guide" class="cli-guide" aria-labelledby="cli-guide-title">
+    <form method="dialog" class="cli-guide-heading">
+      <h2 id="cli-guide-title">安装或升级灵途 CLI</h2>
+      <button type="submit" aria-label="关闭安装指引">×</button>
+    </form>
+    <ol>
+      <li>按官网指引安装或升级灵途 CLI。<a href="https://login.lingtuzaowu.com/cli#install-guide" target="_blank" rel="noopener">打开安装指引</a></li>
+      <li>在终端运行 <code>lingtu login --system create</code>，按网页提示完成授权。</li>
+    </ol>
+    <button type="button" class="open-project" data-recheck>重新检测</button>
+  </dialog>
+  <dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+    <form method="dialog">
+      <header class="confirm-dialog-header">
+        <h2 id="confirm-title"></h2>
+        <button type="submit" value="cancel" class="confirm-dialog-close" aria-label="关闭弹窗">×</button>
+      </header>
+      <div class="confirm-dialog-body">
+        <p id="confirm-message"></p>
+      </div>
+      <footer class="confirm-dialog-footer">
+        <button type="submit" value="cancel" class="open-project" autofocus>取消</button>
+        <button type="submit" value="confirm" class="open-project confirm-dialog-primary"></button>
+      </footer>
+    </form>
+  </dialog>
+  <main class="frame">
+    <section id="template-view" aria-label="剪辑模板" hidden>
+      <ul id="templates" class="template-list" role="list"></ul>
+      <p id="template-status" class="empty-state" role="status">正在读取模板库…</p>
+    </section>
+    <section id="archive-view" aria-label="剪辑任务">
       <div class="filters">
-        <nav id="filters" aria-label="按状态筛选"></nav>
-        <input id="search" type="search" placeholder="搜索项目" aria-label="搜索项目">
+        <div id="filters" role="group" aria-label="按状态筛选"></div>
+        <p id="delivery-summary" class="delivery-summary" hidden></p>
+        <div class="archive-controls">
+          <input id="search" type="search" placeholder="搜索视频或项目" aria-label="搜索视频或项目">
+          <div id="archive-date-filter"></div>
+          <button id="archive-batch-toggle" class="open-project" type="button" aria-controls="archive-batch" aria-expanded="false">批量选择</button>
+        </div>
+        <div id="archive-batch" role="group" aria-label="批量操作" hidden>
+          <button id="archive-batch-select-all" class="open-project" type="button">全选</button>
+          <button id="archive-batch-remove" class="open-project" type="button">移除所选</button>
+        </div>
       </div>
-      <p id="notice" role="status" hidden></p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th scope="col">项目</th><th scope="col">状态</th><th scope="col">当前步骤</th><th scope="col">最后更新</th><th scope="col">工程</th></tr></thead>
-          <tbody id="projects"></tbody>
-        </table>
-      </div>
-      <p id="empty" hidden></p>
+      <ul id="projects" class="project-list" role="list"></ul>
+      <p id="empty" class="empty-state" role="status" hidden></p>
     </section>
   </main>
+  <dialog id="template-preview" aria-labelledby="template-preview-title">
+    <form method="dialog" class="template-preview-heading">
+      <h2 id="template-preview-title"></h2>
+      <button type="submit" class="open-project" aria-label="关闭模板预览" autofocus>关闭</button>
+    </form>
+    <iframe id="template-preview-frame" title="模板样式预览" sandbox="allow-scripts"></iframe>
+  </dialog>
+  <dialog id="delivery-preview" aria-labelledby="delivery-preview-title">
+    <form method="dialog" class="delivery-preview-heading">
+      <h2 id="delivery-preview-title"></h2>
+      <button type="submit" class="open-project" aria-label="关闭视频预览" autofocus>关闭</button>
+    </form>
+    <ul id="delivery-preview-files" aria-label="项目成片" hidden></ul>
+    <p id="delivery-preview-status" role="status" hidden></p>
+    <video id="delivery-video" controls playsinline preload="metadata"></video>
+    <p id="delivery-video-error" role="status" hidden>此视频暂时无法播放，请检查文件是否仍在交付目录或用本地播放器打开。</p>
+  </dialog>
 </body>
 </html>
