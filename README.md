@@ -208,6 +208,10 @@ npm --prefix web run emoji -- '😳' '/path/to/openfilm-project'
 
 预览和导出读取剪辑工程内的同一份素材。
 
+## 发布授权
+
+本项目维护方授权本仓库作为「灵途快剪 · Lingtu QuickCut」的公开发布渠道。授权范围为维护方审核并批准公开的内容。仓库中按开源许可证发布的内容适用下方许可证。
+
 ## 开源许可证
 
 本项目自行开发的源代码采用 [GNU Affero General Public License v3.0（AGPL-3.0-only）](LICENSE)，可在本地运行、修改和分发，包括用于商业用途。
