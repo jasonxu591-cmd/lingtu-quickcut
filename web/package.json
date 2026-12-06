@@ -14,8 +14,7 @@
     "check": "node scripts/openfilm.mjs look",
     "verify": "node scripts/verify.mjs",
     "edit-recording": "node scripts/edit-recording.mjs",
-    "emoji": "node scripts/emoji.mjs",
-    "publish:login": "node scripts/publish-login.mjs"
+    "emoji": "node scripts/emoji.mjs"
   },
   "dependencies": {
     "openfilm": "0.5.3"

@@ -104,12 +104,6 @@ npm --prefix web run task -- "交付目录/YYYYMMDD_主题" review "当前工程
 
 脚本异常退出会标记为「意外中断」。手动登记的「剪辑中」超过 30 分钟未更新时也会标记，并显示原因。打开工程后仍按原流程确认和导出；归档成片后会显示「已导出」。
 
-## 打开发布浏览器
-
-在 macOS 安装 Google Chrome 后，运行 `npm --prefix web run publish:login` 打开小红书、视频号和抖音的创作后台。也可以指定平台，例如 `npm --prefix web run publish:login -- 小红书`。
-
-首次在专用窗口内登录。Chrome 使用 `~/Library/Application Support/Lingtu Video Publisher/Chrome` 保存会话，平台要求重新登录时在这个窗口继续操作。此入口只打开创作后台。
-
 ## 从素材配置生成工程
 
 1. 新建 `web/input/`，放入原视频和最终配音（MP3/WAV 等）。
