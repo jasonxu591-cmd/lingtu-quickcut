@@ -1,19 +1,25 @@
-import { execFile } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { execFile, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFile, realpath } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { requireMediaTools } from './common.mjs';
-import { archivedProject, deleteEditTask, deliveryVideo, invalidateProject, openableProject, projectIsBusy, sectionDirectory, watchProjectArchive, webRoot } from './project-status.mjs';
+import { archivedEditNotes, archivedProject, archivedPublicationPlan, deleteEditTask, deliveryVideo, invalidateProject, openableProject, projectExportTarget, projectIsBusy, sectionDirectory, setDeliveryNote, watchProjectArchive, webRoot } from './project-status.mjs';
 import { projectThumbnail } from './project-thumbnail.mjs';
-import { readCliStatus } from './cli-status.mjs';
+import { projectCovers } from './project-covers.mjs';
+import { readCliAuthorizations, readCliStatus } from './cli-status.mjs';
 import { deliveryDuration, streamDeliveryVideo } from './delivery-preview.mjs';
 import { listTemplatePreviews, readTemplateAsset } from './template-preview.mjs';
 import { readTemplates } from './template-catalog.mjs';
 
 const host = '127.0.0.1';
 const port = Number(process.env.WORKFLOW_DASHBOARD_PORT ?? 4318);
-const pagePaths = new Set(['/', '/templates', '/tasks', '/delivery']);
+const projectRoot = await realpath(resolve(webRoot, '..'));
+const launcherProject = createHash('sha256')
+  .update(process.platform === 'win32' ? projectRoot.replaceAll('\\', '/').toLowerCase() : projectRoot)
+  .digest('hex');
+const pagePaths = new Set(['/', '/templates', '/tasks', '/delivery', '/authorizations']);
 const assets = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/dashboard.css', ['dashboard.css', 'text/css; charset=utf-8']],
@@ -28,6 +34,7 @@ const assets = new Map([
   ['/web/assets/emoji/noto-emoji/3D/png/512/emoji_u1f62e.png', ['../assets/emoji/noto-emoji/3D/png/512/emoji_u1f62e.png', 'image/png']],
 ]);
 const opening = new Set();
+const exporting = new Set();
 const trashing = new Set();
 const projectStreams = new Set();
 let latestProjectEvent;
@@ -47,6 +54,33 @@ function run(argv) {
 function send(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(data));
+}
+
+async function saveDeliveryNote(req, res, origin, id, file) {
+  if (req.headers.origin !== origin) return send(res, 403, { error: '请从成品库编辑备注' });
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > 2048) {
+      req.resume();
+      return send(res, 413, { error: '备注最多 120 字' });
+    }
+    chunks.push(chunk);
+  }
+  let body;
+  try {
+    body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    return send(res, 400, { error: '无法读取备注' });
+  }
+  if (typeof body?.note !== 'string' || /[\r\n]/.test(body.note) || body.note.length > 120) {
+    return send(res, 400, { error: '备注请填写一行，最多 120 字' });
+  }
+  const note = body.note.trim();
+  if (!setDeliveryNote(id, file, note)) return send(res, 404, { error: '成片未找到或已移走' });
+  syncProjects();
+  return send(res, 200, { note });
 }
 
 function broadcastProjects(data) {
@@ -105,6 +139,16 @@ function launchProject(path) {
   });
 }
 
+function runTaskExport(id, version, revision) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [join(webRoot, 'scripts/export-task.mjs'), id, version, String(revision)], {
+      cwd: webRoot, stdio: ['ignore', 'inherit', 'inherit'],
+    });
+    child.once('error', reject);
+    child.once('exit', code => code === 0 ? resolve() : reject(new Error('导出失败')));
+  });
+}
+
 const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -114,6 +158,11 @@ const server = createServer(async (req, res) => {
   try {
     if (req.headers.host !== new URL(origin).host) return send(res, 403, { error: '请使用面板的本机地址' });
     const url = new URL(req.url, origin);
+    if (req.method === 'GET' && url.pathname === '/api/launcher-ready') {
+      if (req.headers['x-quickcut-project'] !== launcherProject) return send(res, 404, { error: '项目不匹配' });
+      res.writeHead(204);
+      return res.end();
+    }
     const path = url.pathname.replace(/\/$/, '') || '/';
     const asset = assets.get(pagePaths.has(path) ? '/' : url.pathname);
     if (req.method === 'GET' && asset) {
@@ -129,8 +178,15 @@ const server = createServer(async (req, res) => {
       const data = syncProjects(url.searchParams.get('refresh') === '1');
       return send(res, data.error ? 500 : 200, data);
     }
+    const deliveryNote = url.pathname.match(/^\/api\/projects\/([^/]+)\/delivery\/note$/);
+    if (req.method === 'PUT' && deliveryNote) {
+      return await saveDeliveryNote(req, res, origin, decodeURIComponent(deliveryNote[1]), url.searchParams.get('file'));
+    }
     if (req.method === 'GET' && req.url === '/api/cli-status') {
       return send(res, 200, await readCliStatus());
+    }
+    if (req.method === 'GET' && url.pathname === '/api/cli-authorizations') {
+      return send(res, 200, await readCliAuthorizations());
     }
     if (req.method === 'GET' && url.pathname === '/api/templates') {
       return send(res, 200, { templates: listTemplatePreviews() });
@@ -159,6 +215,60 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': asset.type });
       return res.end(asset.body);
     }
+    if (req.method === 'GET' && url.pathname === '/api/project-cover') {
+      const id = url.searchParams.get('project');
+      const videoId = url.searchParams.get('video');
+      let directory;
+      if (videoId !== null) {
+        const project = archivedProject(id);
+        const delivery = project && sectionDirectory(project, 'delivery');
+        const video = delivery && deliveryVideo(delivery, videoId);
+        if (video) directory = dirname(video.path);
+      } else {
+        directory = openableProject(id, url.searchParams.get('version') ?? undefined);
+      }
+      const cover = directory && projectCovers(directory).find(item => item.id === url.searchParams.get('file'));
+      if (cover) {
+        try {
+          const file = await realpath(cover.path);
+          if (file === cover.path && file.startsWith(directory + sep)) {
+            const body = await readFile(file);
+            res.writeHead(200, { 'Content-Type': cover.type });
+            return res.end(body);
+          }
+        } catch (error) {
+          if (!['ENOENT', 'ENOTDIR', 'EISDIR'].includes(error.code)) throw error;
+        }
+      }
+      return send(res, 404, { error: '封面未找到或已移走' });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/publication-plan') {
+      const id = url.searchParams.get('project');
+      const file = archivedPublicationPlan(id, url.searchParams.get('version') ?? undefined, url.searchParams.get('video'));
+      if (file) {
+        try {
+          const path = await realpath(file);
+          const root = await realpath(archivedProject(id));
+          if (path.startsWith(root + sep)) return send(res, 200, { text: await readFile(path, 'utf8') });
+        } catch (error) {
+          if (!['ENOENT', 'ENOTDIR', 'EISDIR'].includes(error.code)) throw error;
+        }
+      }
+      return send(res, 404, { error: '发布计划未找到或已移走' });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/edit-notes') {
+      const file = archivedEditNotes(url.searchParams.get('project'));
+      if (file) {
+        try {
+          const path = await realpath(file);
+          const folder = await realpath(dirname(file));
+          if (dirname(path) === folder) return send(res, 200, { text: await readFile(path, 'utf8') });
+        } catch (error) {
+          if (!['ENOENT', 'ENOTDIR', 'EISDIR'].includes(error.code)) throw error;
+        }
+      }
+      return send(res, 404, { error: '剪辑记录未找到或已移走' });
+    }
     if (req.method === 'GET' && url.pathname === '/api/thumbnail') {
       const id = url.searchParams.get('project');
       const version = url.searchParams.get('version') ?? undefined;
@@ -168,11 +278,41 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-cache' });
       return res.end(body);
     }
+    const exportTask = url.pathname.match(/^\/api\/projects\/([^/]+)\/edit\/export$/);
+    if (req.method === 'POST' && exportTask) {
+      if (req.headers.origin !== origin) return send(res, 403, { error: '请从任务面板确认导出' });
+      const id = decodeURIComponent(exportTask[1]);
+      const version = url.searchParams.get('version');
+      const revision = Number(url.searchParams.get('revision'));
+      if (exporting.has(id) || opening.has(id) || trashing.has(id)) {
+        return send(res, 409, { error: '工程正在处理，请稍后再试' });
+      }
+      const target = projectExportTarget(id, version, revision);
+      if (target.error) return send(res, target.status, { error: target.error });
+      try {
+        requireMediaTools();
+      } catch (error) {
+        return send(res, 503, { error: error.message });
+      }
+      exporting.add(id);
+      try {
+        await runTaskExport(id, version, revision);
+        return send(res, 200, {});
+      } catch {
+        return send(res, 503, { error: '导出或校验失败，请在「需关注」里重试' });
+      } finally {
+        exporting.delete(id);
+        invalidateProject(target.project);
+        syncProjects();
+      }
+    }
     const task = url.pathname.match(/^\/api\/projects\/([^/]+)\/edit\/task$/);
     if (req.method === 'DELETE' && task) {
       if (req.headers.origin !== origin) return send(res, 403, { error: '请从任务面板删除任务' });
-      const project = archivedProject(decodeURIComponent(task[1]));
+      const id = decodeURIComponent(task[1]);
+      const project = archivedProject(id);
       if (!project) return send(res, 404, { error: '项目归档已移走' });
+      if (exporting.has(id) || projectIsBusy(id)) return send(res, 409, { error: '项目正在处理，请稍后再删除任务' });
       deleteEditTask(project);
       syncProjects();
       return send(res, 200, {});
@@ -201,7 +341,7 @@ const server = createServer(async (req, res) => {
           return send(res, 503, { error: '暂时无法打开目录' });
         }
       }
-      if (trashing.has(id) || opening.has(id) || projectIsBusy(id)) {
+      if (trashing.has(id) || opening.has(id) || exporting.has(id) || projectIsBusy(id)) {
         return send(res, 409, { error: '项目正在处理，请稍后再移除成片' });
       }
       trashing.add(id);

@@ -9,6 +9,8 @@ output/
 /交付目录/*
 !/交付目录/.gitkeep
 /.workflow/
+/灵途快剪.app/
+/Lingtu-QuickCut-Windows-x64.exe
 
 # Local media analysis
 /web/.tmp_analysis/

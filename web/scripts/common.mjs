@@ -25,18 +25,23 @@ export function requireMediaTools() {
 export function probe(path) {
   return JSON.parse(run('ffprobe', ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', path], { encoding: 'utf8', stdio: 'pipe' }));
 }
-export function openfilm(args, cwd) {
-  if (['look', 'render'].includes(args[0]) && !args.some(arg => ['-h', '--help'].includes(arg))) {
-    requireMediaTools();
-    const project = projectAround(cwd);
-    if (project) {
-      // OpenFilm 0.5.3 uses this marker to skip its first-run Studio navigation.
-      const state = join(outerProject(project), PROJECT_DIR);
-      mkdirSync(state, { recursive: true });
-      writeFileSync(join(state, 'opened'), '', { flag: 'a' });
-    }
+export function prepareOpenfilmProject(cwd) {
+  requireMediaTools();
+  const project = projectAround(cwd);
+  if (project) {
+    // OpenFilm uses this marker to skip its first-run Studio navigation.
+    const state = join(outerProject(project), PROJECT_DIR);
+    mkdirSync(state, { recursive: true });
+    writeFileSync(join(state, 'opened'), '', { flag: 'a' });
   }
-  run(process.execPath, [join(webRoot, 'node_modules/openfilm/bin/openfilm.mjs'), ...args], {
+}
+export function openfilm(args, cwd) {
+  const filmCommand = ['look', 'render'].includes(args[0]);
+  if (filmCommand && !args.some(arg => ['-h', '--help'].includes(arg))) {
+    prepareOpenfilmProject(cwd);
+  }
+  const command = filmCommand ? ['film', ...args] : args;
+  run(process.execPath, [join(webRoot, 'node_modules/openfilm/bin/openfilm.mjs'), ...command], {
     cwd,
     env: { ...process.env, OPENFILM_NO_BROWSER: '1' },
   });

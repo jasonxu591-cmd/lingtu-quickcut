@@ -4,6 +4,7 @@ import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { archivedProject, deliveryFolders, deliveryVideo, deliveryVideos, openableProject, sectionDirectory } from './project-status.mjs';
+import { projectCovers } from './project-covers.mjs';
 
 const run = promisify(execFile);
 const video = /\.(mp4|mov|m4v|webm|mkv|avi|mpeg|mpg)$/i;
@@ -57,8 +58,9 @@ function candidates(project, edit, section, fileId) {
       const shared = files.some(file => file.id !== selected.id && dirname(file.id) === folder);
       folders = shared ? [] : [dirname(selected.path)];
     }
-    const covers = folders.flatMap(folder => mediaIn(folder, cover).sort((a, b) =>
-      Number(portraitCover.test(basename(b))) - Number(portraitCover.test(basename(a)))));
+    const covers = folders.flatMap(folder => projectCovers(folder)
+      .sort((a, b) => Number(portraitCover.test(b.id)) - Number(portraitCover.test(a.id)))
+      .map(({ path }) => ({ path, time: 0, image: true })));
     return [...covers, ...(selected ? [selected] : files).map(file => ({ path: file.path, time: 0 }))];
   }
   const originals = mediaIn(join(project, '01-原素材'), video);
@@ -69,7 +71,8 @@ function candidates(project, edit, section, fileId) {
   if (filmTime === undefined) return originals;
   const render = mediaIn(edit, video).sort((a, b) =>
     Number(basename(b) === 'latest.mp4') - Number(basename(a) === 'latest.mp4'));
-  return [...render.filter(path => statSync(path, { throwIfNoEntry: false })?.mtimeMs >= filmTime),
+  return [...projectCovers(edit).map(({ path }) => ({ path, time: 0, image: true })),
+    ...render.filter(path => statSync(path, { throwIfNoEntry: false })?.mtimeMs >= filmTime),
     ...firstClips(film), ...render, ...originals];
 }
 
@@ -102,7 +105,7 @@ export async function projectThumbnail(id, version, section, file) {
   const seen = new Set();
   for (const source of candidates(project, edit, section, file)) {
     const path = typeof source === 'string' ? source : source.path;
-    if (!video.test(path) && !cover.test(basename(path))) continue;
+    if (!source.image && !video.test(path) && !cover.test(basename(path))) continue;
     const time = typeof source === 'string' ? (video.test(path) ? 1.5 : 0) : source.time;
     let file;
     try {

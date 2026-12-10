@@ -1,17 +1,26 @@
 import { createDropdown } from './components/dropdown.js';
-import './components/cli-status.js';
+import { refreshAuthorizations } from './components/cli-status.js';
 import { confirmAction } from './components/confirm-dialog.js';
 
 const taskStates = {
+  queued: { label: '待剪辑', filter: 'editing' },
   editing: { label: '剪辑中', filter: 'editing' },
+  ready: { label: '待确认', filter: 'ready' },
+  exporting: { label: '导出中', filter: 'exporting' },
   paused: { label: '已暂停', filter: 'attention' },
   interrupted: { label: '意外中断', filter: 'attention' },
   exported: { label: '已导出', filter: 'exported' },
 };
 const filterLabels = {
-  all: '全部', editing: taskStates.editing.label, attention: '需关注', exported: taskStates.exported.label,
+  editing: taskStates.editing.label,
+  ready: taskStates.ready.label,
+  exporting: taskStates.exporting.label,
+  attention: '需关注',
+  exported: taskStates.exported.label,
 };
-const views = Array.from(document.querySelectorAll('.view-nav a'));
+const views = Array.from(document.querySelectorAll('.top a[data-view]'));
+const brandLink = document.querySelector('.top .brand');
+const authorizationView = document.querySelector('#authorization-view');
 const templateView = document.querySelector('#template-view');
 const templateList = document.querySelector('#templates');
 const templateStatus = document.querySelector('#template-status');
@@ -24,6 +33,7 @@ const deliverySummary = document.querySelector('#delivery-summary');
 const archiveDateFilter = document.querySelector('#archive-date-filter');
 const batchActions = document.querySelector('#archive-batch');
 const batchToggle = document.querySelector('#archive-batch-toggle');
+const batchCopy = document.querySelector('#archive-batch-copy');
 const batchSelectAll = document.querySelector('#archive-batch-select-all');
 const batchRemove = document.querySelector('#archive-batch-remove');
 const search = document.querySelector('#search');
@@ -31,20 +41,40 @@ const projectList = document.querySelector('#projects');
 const toast = document.querySelector('#toast');
 const empty = document.querySelector('#empty');
 const refreshButton = document.querySelector('#refresh');
+const publicationPreview = document.querySelector('#publication-preview');
+const publicationPreviewTitle = document.querySelector('#publication-preview-title');
+const publicationLayout = document.querySelector('#publication-layout');
+const publicationCover = document.querySelector('#publication-cover');
+const publicationCoverOptions = document.querySelector('#publication-cover-options');
+const publicationCoverImage = document.querySelector('#publication-cover-image');
+const publicationPlan = document.querySelector('#publication-plan');
+const publicationPlanState = document.querySelector('#publication-plan-state');
+const publicationPlanContent = document.querySelector('#publication-plan-content');
+const editNotes = document.querySelector('#edit-notes');
+const editNotesProject = document.querySelector('#edit-notes-project');
+const editNotesContent = document.querySelector('#edit-notes-content');
+const deliveryNote = document.querySelector('#delivery-note');
+const deliveryNoteInput = document.querySelector('#delivery-note-input');
+const deliveryNoteVideo = document.querySelector('#delivery-note-video');
+const deliveryNoteError = document.querySelector('#delivery-note-error');
+const deliveryNoteClose = document.querySelector('#delivery-note-close');
+const deliveryNoteSave = document.querySelector('#delivery-note-save');
 const preview = document.querySelector('#delivery-preview');
 const previewTitle = document.querySelector('#delivery-preview-title');
 const previewFiles = document.querySelector('#delivery-preview-files');
 const previewStatus = document.querySelector('#delivery-preview-status');
 const video = document.querySelector('#delivery-video');
 const videoError = document.querySelector('#delivery-video-error');
-const format = new Intl.DateTimeFormat('zh-CN', {
-  month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai',
+const taskUpdatedTime = new Intl.DateTimeFormat('zh-CN', {
+  month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  hourCycle: 'h23', timeZone: 'Asia/Shanghai',
 });
 const projectDay = new Intl.DateTimeFormat('sv-SE', {
   year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Asia/Shanghai',
 });
 const buttons = new Map();
 const opening = new Map();
+const submittingExports = new Map();
 const managing = new Set();
 const deletingTemplates = new Set();
 const archiveControls = {
@@ -52,9 +82,9 @@ const archiveControls = {
   delivery: { date: '', selected: new Set(), selecting: false, removing: false },
 };
 let projects = [];
-let filter = 'all';
 let listedDates;
 let previewSelection;
+let noteSelection;
 let view = 'edit';
 let refreshing = false;
 let refreshingTemplates;
@@ -82,27 +112,35 @@ templatePreview.addEventListener('click', event => {
 
 function showViewFromLocation() {
   const path = location.pathname.replace(/\/$/, '');
-  const current = views.find(link => link.pathname === path) ?? views[0];
+  const current = views.find(link => link.pathname === path)
+    ?? views.find(link => link.dataset.view === 'edit');
   if (current.dataset.view !== view) {
     archiveDateFilter.querySelector(':popover-open')?.hidePopover();
     if (templatePreview.open) templatePreview.close();
+    if (publicationPreview.open) publicationPreview.close();
+    if (editNotes.open) editNotes.close();
+    if (deliveryNote.open) deliveryNote.close();
     if (preview.open) preview.close();
   }
   view = current.dataset.view;
   const isTemplateView = view === 'templates';
+  const isAuthorizationView = view === 'authorizations';
   templateView.hidden = !isTemplateView;
-  archiveView.hidden = isTemplateView;
-  document.title = `灵途快剪 · ${current.textContent}`;
+  archiveView.hidden = isTemplateView || isAuthorizationView;
+  authorizationView.hidden = !isAuthorizationView;
+  refreshButton.hidden = isAuthorizationView;
+  document.title = `灵途快剪 · ${current.dataset.title ?? current.textContent}`;
   for (const link of views) {
     if (link === current) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   updateRefreshButton();
-  if (isTemplateView) {
+  if (archiveView.hidden) {
     projectEvents?.close();
     projectEvents = undefined;
     projectList.querySelector('[popover]:popover-open')?.hidePopover();
-    void refreshTemplates();
+    if (isAuthorizationView) void refreshAuthorizations();
+    else void refreshTemplates();
     return;
   }
   archiveView.setAttribute('aria-label', current.textContent);
@@ -110,13 +148,14 @@ function showViewFromLocation() {
   connectProjectEvents();
 }
 
-for (const link of views) {
+for (const link of [brandLink, ...views]) {
   link.addEventListener('click', event => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     if (location.pathname === link.pathname) return;
     history.pushState(null, '', link.pathname);
     showViewFromLocation();
+    if (view === 'authorizations') authorizationView.querySelector('h1').focus();
   });
 }
 
@@ -124,9 +163,12 @@ for (const [state, label] of Object.entries(filterLabels)) {
   const button = document.createElement('button');
   button.type = 'button';
   button.textContent = label;
-  button.setAttribute('aria-pressed', String(state === filter));
   button.addEventListener('click', () => {
-    filter = state;
+    const url = new URL(location.href);
+    if (state === 'editing') url.searchParams.delete('status');
+    else url.searchParams.set('status', state);
+    if (url.href === location.href) return;
+    history.pushState(null, '', url);
     render();
   });
   buttons.set(state, button);
@@ -226,18 +268,25 @@ async function loadTemplates() {
     const { templates } = await response.json();
     templateList.replaceChildren(...templates.map(templateCard));
     templateStatus.hidden = templates.length > 0;
-    templateStatus.textContent = '暂无剪辑模板。可将自己的模板添加到项目根目录的 templates 文件夹。';
+    templateStatus.textContent = '暂无剪辑模板';
   } catch {
     templateStatus.textContent = '无法读取模板库，请刷新重试';
     templateStatus.hidden = false;
   }
 }
 
-function showThumbnail(container, project, { version, file } = {}) {
+function deliveryArtifacts(project, file) {
+  const slash = file.lastIndexOf('/');
+  return project.delivery.artifacts?.[slash >= 0 ? file.slice(0, slash) : '.'];
+}
+
+function showThumbnail(container, project, { version, file, covers = [] } = {}) {
+  const deliveryCovers = file ? deliveryArtifacts(project, file)?.covers ?? [] : [];
   const params = new URLSearchParams({
     project: project.id,
     section: file ? 'delivery' : 'edit',
-    revision: file ? project.delivery.updatedAt : project.thumbnailRevision,
+    revision: file ? [project.delivery.fileTimes[file], ...deliveryCovers.map(cover => cover.revision)].join(',')
+      : [project.thumbnailRevision, ...covers.map(cover => cover.revision)].join(','),
   });
   if (version !== undefined) params.set('version', version);
   if (file) params.set('file', file);
@@ -247,35 +296,243 @@ function showThumbnail(container, project, { version, file } = {}) {
   image.loading = 'lazy';
   image.decoding = 'async';
   image.addEventListener('error', () => image.replaceWith(element('span', '暂无预览图')));
-  image.addEventListener('load', () => {
-    if (Math.abs(image.naturalWidth - image.naturalHeight * 3 / 4) <= 1) return;
-    const backdrop = element('img', '', 'thumbnail-backdrop');
-    backdrop.alt = '';
-    backdrop.src = image.src;
-    image.before(backdrop);
-  }, { once: true });
+  if (file) {
+    image.addEventListener('load', () => {
+      if (Math.abs(image.naturalWidth - image.naturalHeight * 3 / 4) <= 1) return;
+      const backdrop = element('img', '', 'thumbnail-backdrop');
+      backdrop.alt = '';
+      backdrop.src = image.src;
+      image.before(backdrop);
+    }, { once: true });
+  } else if (!covers.length) {
+    image.className = 'project-frame';
+  }
   image.src = `/api/thumbnail?${params}`;
   container.replaceChildren(image);
 }
 
+function showPublicationCovers(project, { covers, version, video }, title) {
+  const options = covers.map(cover => {
+    const [, width, height] = cover.label.match(/^(\d+):(\d+)$/) ?? [];
+    const orientation = Number(width) < Number(height) ? '竖版' : Number(width) > Number(height) ? '横版' : '';
+    const option = element('button', orientation ? `${orientation} ${cover.label}` : cover.label);
+    option.type = 'button';
+    option.setAttribute('aria-pressed', 'false');
+    option.title = cover.id.split('/').at(-1);
+    return option;
+  });
+
+  function showCover(index) {
+    const cover = covers[index];
+    for (const [position, option] of options.entries()) {
+      option.setAttribute('aria-pressed', String(position === index));
+    }
+    const image = element('img', '');
+    image.alt = `${title} · ${cover.label} 封面`;
+    image.decoding = 'async';
+    image.addEventListener('error', () => {
+      image.replaceWith(element('span', '无法读取封面', 'meta'));
+    }, { once: true });
+    const params = new URLSearchParams({
+      project: project.id, file: cover.id, revision: cover.revision,
+    });
+    if (video) params.set('video', video);
+    else params.set('version', version);
+    image.src = `/api/project-cover?${params}`;
+    publicationCoverImage.replaceChildren(image);
+  }
+
+  options.forEach((option, index) => option.addEventListener('click', () => showCover(index)));
+  publicationCoverOptions.hidden = options.length < 2;
+  publicationCoverOptions.replaceChildren(...options);
+  if (covers.length) showCover(0);
+  else publicationCoverImage.replaceChildren();
+}
+
+let publicationRequest;
+
+publicationPreview.addEventListener('close', () => {
+  if (!publicationPreview.open) publicationRequest?.abort();
+});
+
+function openPublicationPreview(entry, coverSource, hasPlan) {
+  const { project, title, exportedFile } = entry;
+  publicationRequest?.abort();
+  publicationPreviewTitle.textContent = title;
+  publicationCover.hidden = !coverSource.covers.length;
+  publicationPlan.hidden = !hasPlan;
+  publicationPlanState.hidden = Boolean(exportedFile);
+  showPublicationCovers(project, coverSource, title);
+  publicationPlanContent.replaceChildren();
+  publicationPlanContent.setAttribute('aria-busy', 'false');
+  publicationPreview.showModal();
+  publicationLayout.scrollTop = 0;
+  publicationPlan.scrollTop = 0;
+  if (hasPlan) void loadPublicationPlan(entry);
+}
+
+function publicationParagraphs(text, title) {
+  return text.trim().split(/\n\s*\n/).filter(Boolean).map(block => {
+    const heading = block.match(/^(#{1,6})\s+([^\n]+)$/);
+    if (heading) return heading[2] === title ? null : element('h4', heading[2]);
+    const paragraph = element('p', '');
+    block.split(/\*\*([^*\n]+)\*\*/g).forEach((part, index) => {
+      paragraph.append(index % 2 ? element('strong', part) : part);
+    });
+    return paragraph;
+  }).filter(Boolean);
+}
+
+function publicationCopyText(text) {
+  const fenced = text.trim().match(/^```(?:text|plaintext)?[ \t]*\n([\s\S]*?)\n```[ \t]*$/);
+  if (fenced) return { copy: fenced[1] };
+
+  const lines = text.trim().replace(/\n[ \t]*---[ \t]*$/, '').trimEnd().split('\n');
+  const field = /^(?:#{3,6} +|[-*] +)?(?:\*\*)?(发布标题|标题|发布正文|正文文案|正文|发布标签|话题标签|标签)(?:[（(][^）)]+[）)])?(?:\*\*)?(?:[（(][^）)]+[）)])?(?:[：:]\s*|[ \t　]+|$)(.*)$/;
+  const titleIndex = lines.findIndex(line => ['标题', '发布标题'].includes(line.match(field)?.[1]));
+  const bodyIndex = lines.findIndex((line, index) => index > titleIndex && ['正文', '正文文案', '发布正文'].includes(line.match(field)?.[1]));
+  const tagIndex = lines.findIndex((line, index) => index > bodyIndex && ['标签', '话题标签', '发布标签'].includes(line.match(field)?.[1]));
+  const tagsOnLastLine = /^#[^\s#]+(?:\s+#[^\s#]+)*$/;
+  if (titleIndex < 0 || bodyIndex < 0) {
+    if (!lines[1]?.trim() && lines.length >= 4 && tagsOnLastLine.test(lines.at(-1))) {
+      return { copy: `${lines[0]}\n\n${lines.slice(2, -1).join('\n').trim()}\n${lines.at(-1)}` };
+    }
+    return null;
+  }
+
+  // Older plans use bold labels, Markdown subheadings, or indented list fields.
+  const tagsStart = tagIndex < 0 ? lines.length - 1 : tagIndex;
+  const fieldText = (start, end) => [
+    lines[start].match(field)[2], ...lines.slice(start + 1, end),
+  ].map(line => line.trimStart()).join('\n').trim();
+  const title = fieldText(titleIndex, bodyIndex).replace(/^`([^`]+)`$/, '$1');
+  const body = fieldText(bodyIndex, tagsStart);
+  const tags = (tagIndex < 0 ? lines[tagsStart] : fieldText(tagsStart, lines.length)).replaceAll('`', '').trim();
+  if (!title || title.includes('\n') || !body || !tagsOnLastLine.test(tags)) return null;
+  return { copy: `${title}\n\n${body}\n${tags}`, before: lines.slice(0, titleIndex).join('\n') };
+}
+
+function publicationPlanBlocks(text, title) {
+  const sections = text.replace(/\r\n/g, '\n').split(/(?=^#{1,2}[ \t]+)/m);
+  return sections.flatMap(section => {
+    const platform = section.match(/^##[ \t]+(?:[一二三四五六七八九十]+、)?(抖音|小红书)[ \t]*\n/);
+    const content = platform && publicationCopyText(section.slice(platform[0].length));
+    if (!content) return publicationParagraphs(section, title);
+
+    const header = element('div', '', 'publication-copy-heading');
+    const button = element('button', '复制文案', 'open-project');
+    button.type = 'button';
+    button.setAttribute('aria-label', `复制${platform[1]}文案`);
+    let feedbackTimeout;
+    button.addEventListener('click', async () => {
+      let feedback = '已复制';
+      try {
+        await navigator.clipboard.writeText(content.copy);
+      } catch {
+        feedback = '复制失败';
+      }
+      button.textContent = feedback;
+      button.setAttribute('aria-label', `${platform[1]}文案${feedback}`);
+      clearTimeout(feedbackTimeout);
+      feedbackTimeout = setTimeout(() => {
+        button.textContent = '复制文案';
+        button.setAttribute('aria-label', `复制${platform[1]}文案`);
+      }, 2500);
+    });
+    header.append(element('h4', platform[1]), button);
+    return [header, ...publicationParagraphs(content.before ?? '', title), element('p', content.copy)];
+  });
+}
+
+async function loadPublicationPlan({ project, version, exportedFile, title }) {
+  const request = new AbortController();
+  publicationRequest = request;
+  publicationPlanContent.setAttribute('aria-busy', 'true');
+  publicationPlanContent.replaceChildren(element('p', '正在读取发布计划…'));
+  const params = new URLSearchParams({ project: project.id });
+  if (version) params.set('version', version.id);
+  if (exportedFile) params.set('video', exportedFile);
+  try {
+    const response = await fetch(`/api/publication-plan?${params}`, { signal: request.signal });
+    if (!response.ok) throw new Error('无法读取发布计划');
+    const { text } = await response.json();
+    if (publicationRequest === request && publicationPreview.open) {
+      publicationPlanContent.replaceChildren(...publicationPlanBlocks(text, title));
+    }
+  } catch {
+    if (!request.signal.aborted && publicationRequest === request && publicationPreview.open) {
+      publicationPlanContent.replaceChildren(element('p', '无法读取发布计划，请刷新任务后重试。'));
+    }
+  } finally {
+    if (publicationRequest === request) publicationPlanContent.setAttribute('aria-busy', 'false');
+  }
+}
+
+let editNotesRequest;
+
+editNotes.addEventListener('close', () => {
+  if (!editNotes.open) editNotesRequest?.abort();
+});
+
+async function openEditNotes(project) {
+  editNotesRequest?.abort();
+  const request = new AbortController();
+  editNotesRequest = request;
+  editNotesProject.textContent = project.title;
+  editNotesContent.textContent = '正在读取剪辑记录…';
+  editNotes.showModal();
+  editNotesContent.parentElement.scrollTop = 0;
+  const params = new URLSearchParams({ project: project.id });
+  try {
+    const response = await fetch(`/api/edit-notes?${params}`, { signal: request.signal });
+    if (response.status === 404) {
+      if (editNotes.open && !request.signal.aborted) editNotesContent.textContent = '剪辑记录已移走。';
+      return;
+    }
+    if (!response.ok) throw new Error('无法读取剪辑记录');
+    const { text } = await response.json();
+    if (!editNotes.open || request.signal.aborted) return;
+    const body = text.trim().replace(/^#\s+剪辑记录(?:\r?\n|$)/, '').trim();
+    const lines = body.split(/\r?\n/).filter(line => line.trim());
+    if (lines.length && lines.every(line => line.startsWith('- '))) {
+      const list = element('ul', '');
+      list.append(...lines.map(line => element('li', line.slice(2))));
+      editNotesContent.replaceChildren(list);
+    } else {
+      editNotesContent.replaceChildren(element('p', body || '暂无剪辑记录。'));
+    }
+  } catch {
+    if (editNotes.open && !request.signal.aborted) editNotesContent.textContent = '无法读取剪辑记录，请重试。';
+  }
+}
+
 function editTask(project, version, title) {
-  if (project.state === 'editing' || project.state === 'paused' || project.state === 'interrupted') {
-    return { project, version, title, state: project.state };
+  const { exportProgress } = project;
+  let state = project.state;
+  if (state === 'exporting' && exportProgress?.version && exportProgress.version !== version?.id) {
+    state = exportProgress.retry ? 'interrupted' : 'ready';
+  }
+  if (['editing', 'exporting', 'paused', 'interrupted'].includes(state)) {
+    return { project, version, title, state };
   }
   const files = project.delivery?.files ?? [];
   const grouped = project.versions.length > 1 || version?.id.startsWith('latest/');
-  const matching = grouped ? files.filter(file => file.startsWith(`${version.id}/`)) : files;
-  const current = matching.filter(file => file.startsWith('latest/'));
   const fileTimes = project.delivery?.fileTimes ?? {};
+  const currentVersion = version?.id === 'latest' || version?.id.startsWith('latest/');
+  const matching = files.filter(file => (!grouped || file.startsWith(`${version.id}/`)) &&
+    (!currentVersion || (fileTimes[file] ?? 0) >= (version.updatedAt ?? 0)));
+  const current = matching.filter(file => file.startsWith('latest/'));
   const exportedFile = (current.length ? current : matching)
     .reduce((newest, file) => (fileTimes[file] ?? 0) > (fileTimes[newest] ?? -1) ? file : newest, undefined);
-  return { project, version, title, exportedFile, state: exportedFile ? 'exported' : project.state };
+  return { project, version, title, exportedFile, state: exportedFile ? 'exported' : state };
 }
 
 function render() {
   const controls = archiveControls[view];
   if (!controls) return;
   const delivery = view === 'delivery';
+  const status = new URLSearchParams(location.search).get('status');
+  const filter = buttons.has(status) ? status : 'editing';
   filters.hidden = delivery;
   deliverySummary.hidden = !delivery;
   archiveView.classList.toggle('delivery-view', delivery);
@@ -295,9 +552,9 @@ function render() {
     if (category) counts.set(category, (counts.get(category) ?? 0) + 1);
   }
   for (const [state, button] of buttons) {
-    const count = state === 'all' ? editTasks.length : counts.get(state) ?? 0;
+    const count = counts.get(state) ?? 0;
     button.textContent = filterLabels[state];
-    if (count || state === 'all') button.append(element('span', count, 'filter-count'));
+    if (count) button.append(element('span', count, 'filter-count'));
     button.setAttribute('aria-pressed', String(state === filter));
   }
 
@@ -313,10 +570,12 @@ function render() {
     start.setUTCDate(start.getUTCDate() - days + 1);
     from = start.toISOString().slice(0, 10);
   }
-  const visible = available.filter(({ project, version, title, file, state }) =>
-    (delivery || filter === 'all' || taskStates[state]?.filter === filter) &&
-    (!date || (days ? project.date >= from && project.date <= today : project.date === date)) &&
-    [project.id, project.title, title, version?.label, file].some(value => value && normalizeSearch(value).includes(query)));
+  const visible = available.filter(entry => {
+    const { project, version, title, file, state } = entry;
+    return (delivery || taskStates[state]?.filter === filter) &&
+      (!date || (days ? project.date >= from && project.date <= today : project.date === date)) &&
+      [project.id, project.title, title, version?.label, file].some(value => value && normalizeSearch(value).includes(query));
+  });
   const visibleIds = new Set(visible.map(selectionKey));
   for (const id of selected) {
     if (!visibleIds.has(id)) selected.delete(id);
@@ -331,6 +590,8 @@ function render() {
   const focused = document.activeElement;
   const cards = visible.map(delivery ? deliveryCard : editCard);
   projectList.replaceChildren(...cards);
+  batchCopy.onclick = delivery ? null : () =>
+    copyTaskLocations(visible.filter(entry => selected.has(selectionKey(entry))));
   updateBatchControls();
   if (focused?.dataset.project) {
     Array.from(projectList.querySelectorAll('[data-project]'))
@@ -361,15 +622,16 @@ async function showDeliveryDuration(node, project, file) {
     const response = await fetch(`/api/delivery-duration?${params}`);
     if (response.ok) {
       const { duration } = await response.json();
-      if (Number.isFinite(duration) && duration > 0) {
-        node.textContent = `成片${Math.max(1, Math.round(duration))} 秒`;
+      const length = formatDuration(duration);
+      if (length) {
+        node.textContent = length;
         return;
       }
     }
   } catch {
     // The file or local dashboard may be temporarily unavailable.
   }
-  node.textContent = '成片时长未知';
+  node.textContent = '未知';
 }
 
 function editCard(entry) {
@@ -379,38 +641,42 @@ function editCard(entry) {
   const thumbnail = element('div', '', 'project-thumbnail');
   const name = element('h2', title, 'name');
   name.title = title;
-  const status = element('div', '', exportedFile ? 'meta project-export-meta' : 'project-status');
-  const time = element('time', format.format(project.updatedAt));
-  time.dateTime = new Date(project.updatedAt).toISOString();
-  time.title = `更新于 ${time.textContent}`;
-  const stateLabel = taskStates[state]?.label;
-  const stateBadge = stateLabel && element('span', stateLabel, `project-state ${state}`);
   const details = element('div', '', 'project-details');
-  details.append(name);
+  const header = element('div', '', 'project-card-header');
+  const heading = element('div', '', 'project-heading');
+  const metadata = element('div', '', 'project-metadata');
+  const duration = element('p', '', 'project-duration');
+  const length = element('span', exportedFile ? '读取中…' : formatDuration(version?.expectedDuration) || '待定');
+  appendActionIcon(duration, 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2');
+  duration.append(element('span', '时长 ', 'project-duration-label'), length);
+  const updatedAt = new Date(project.exportProgress?.previousTime ?? project.updatedAt);
+  const updated = element('time', taskUpdatedTime.format(updatedAt), 'project-updated');
+  updated.dateTime = updatedAt.toISOString();
+  updated.title = `更新于 ${updated.textContent}`;
+  metadata.append(duration, updated);
+  heading.append(name, metadata);
+  header.append(heading);
+  details.append(header);
+  const summary = element('div', '', 'project-summary');
   if (exportedFile) {
-    const duration = element('span', '正在读取成片时长');
-    details.append(stateBadge);
-    status.append(duration, ' · ');
-    void showDeliveryDuration(duration, project, exportedFile);
-  } else {
-    if (stateBadge) status.append(stateBadge);
-    const length = formatDuration(version?.expectedDuration);
-    status.append(element('span', length ? `预期时长 ${length}` : '预期时长待定', 'meta'));
+    void showDeliveryDuration(length, project, exportedFile);
   }
-  status.append(time);
-  details.append(status);
   if (grouped) {
     const parent = element('span', project.title, 'meta project-parent');
     parent.title = project.title;
-    details.append(parent);
+    summary.append(parent);
   }
-  if (project.stage && !(project.state === 'ready' && project.stage === '工程已就绪')) {
+  if (project.stage && (project.state !== 'exporting' || state === 'exporting') &&
+      !(project.state === 'ready' && project.stage === '工程已就绪')) {
     const stage = element('p', project.stage, 'project-stage');
     stage.title = project.stage;
-    details.append(stage);
+    if (state === 'exporting') stage.dataset.exportProject = project.id;
+    summary.append(stage);
   }
+  if (summary.childElementCount) details.append(summary);
 
-  showThumbnail(thumbnail, project, { version: version?.id });
+  const covers = version?.covers ?? [];
+  showThumbnail(thumbnail, project, { version: version?.id, covers });
   card.append(thumbnail, details);
   if (archiveControls.edit.selecting) {
     const label = element('label', '', 'project-select');
@@ -419,36 +685,96 @@ function editCard(entry) {
     return card;
   }
   if (version) {
+    const label = opening.get(project.id) === version.id ? '正在打开' : '预览';
     const open = actionButton(project, 'open', '', false, () => openProject(project, version.id, title));
     open.className = 'project-open';
     open.dataset.version = version.id;
-    const label = opening.get(project.id) === version.id ? '正在打开' : '打开工程';
     open.setAttribute('aria-label', `${label} · ${title}`);
     open.setAttribute('aria-disabled', String(opening.has(project.id) || managing.has(project.id)));
     card.append(open);
   }
-  card.append(editTaskActions(project, version, title));
+  const delivered = exportedFile && deliveryArtifacts(project, exportedFile);
+  const coverSource = delivered?.covers.length
+    ? { covers: delivered.covers, video: exportedFile }
+    : { covers, version: version?.id };
+  const tools = element('div', '', 'project-card-tools');
+  function addArtifact(action, label, pathData, onClick, disabled = false) {
+    const button = actionButton(project, action, '', disabled, onClick);
+    button.className = 'project-artifact';
+    appendActionIcon(button, pathData);
+    button.append(label);
+    if (version) button.dataset.version = version.id;
+    tools.append(button);
+  }
+  if (project.hasEditDirectory) {
+    addArtifact('folder', '目录',
+      'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18',
+      () => manageDirectory(project, 'edit', 'folder', version ? { version: version.id } : undefined),
+      managing.has(project.id));
+  }
+  const hasCovers = coverSource.covers.length > 0;
+  const hasPlan = version?.hasPublicationPlan || delivered?.hasPublicationPlan;
+  if (hasCovers || hasPlan) {
+    const label = hasCovers && hasPlan ? '资料' : hasPlan ? '发布计划' : '封面';
+    const icon = hasPlan
+      ? 'M6 3h8l4 4v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm8 0v5h4M8 12h6m-6 4h6'
+      : 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm-2 12 5-5 4 4 3-3 6 6M16 8h.01';
+    addArtifact('publication', label, icon, () => openPublicationPreview(entry, coverSource, hasPlan));
+  }
+  const exporting = state === 'exporting' || (version && submittingExports.get(project.id) === version.id);
+  if (exporting || (version && (state === 'ready' || project.canRetryExport))) {
+    const label = exporting ? `${taskStates.exporting.label}…` : project.canRetryExport ? '重试导出' : '导出';
+    addArtifact('export', label,
+      'M12 3v12m-4-4 4 4 4-4M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
+      () => exportTask(entry), exporting || !canManageProject(project));
+  }
+  if (exportedFile) {
+    addArtifact('exported-video', '成片',
+      'M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm5 4 5 3-5 3Z',
+      () => openDeliveryPreview({ project, file: exportedFile }));
+  }
+  header.append(editTaskActions(project, version, title));
+  if (tools.childElementCount) details.append(tools);
   return card;
+}
+
+async function exportTask({ project, version }) {
+  if (!canManageProject(project)) return;
+  submittingExports.set(project.id, version.id);
+  render();
+  const params = new URLSearchParams({ version: version.id, revision: version.updatedAt });
+  try {
+    const response = await fetch(`/api/projects/${encodeURIComponent(project.id)}/edit/export?${params}`, { method: 'POST' });
+    if (!response.ok) throw new Error((await response.json()).error);
+    showToast('成片已校验并归档，可在「已导出」查看');
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    submittingExports.delete(project.id);
+    render();
+  }
+}
+
+async function copyTaskLocations(entries) {
+  const locations = entries.map(({ project, version, title }) => {
+    const folder = version ? `工程目录：${version.path}` : `归档目录：${project.archivePath}`;
+    return `剪辑任务：${title}\n${folder}`;
+  });
+  const count = locations.length;
+  if (count > 1) locations.unshift(`请按下面的修改要求一起调整这 ${count} 条剪辑任务。`);
+  try {
+    await navigator.clipboard.writeText([...locations, '修改要求：'].join('\n\n'));
+    showToast(count > 1 ? `已复制 ${count} 条任务的定位，可粘贴给 Codex` : '已复制任务定位，可粘贴给 Codex');
+  } catch {
+    showToast('复制失败，请检查浏览器的剪贴板权限后重试');
+  }
 }
 
 function editTaskActions(project, version, title) {
   const root = element('div', '', 'project-more');
-  const copy = actionButton(project, 'copy-location', '', false, async () => {
-    const location = [
-      `剪辑任务：${title}`,
-      version ? `工程目录：${version.path}` : `归档目录：${project.archivePath}`,
-      '',
-      '修改要求：',
-    ].join('\n');
-    try {
-      await navigator.clipboard.writeText(location);
-      showToast('已复制任务定位，可粘贴给 Agent');
-    } catch {
-      showToast('复制失败，请检查浏览器的剪贴板权限后重试');
-    }
-  });
+  const copy = actionButton(project, 'copy-location', '', false, () => copyTaskLocations([{ project, version, title }]));
   copy.className = 'project-card-action';
-  copy.title = '复制任务定位给 Agent';
+  copy.title = '复制任务定位给 Codex';
   copy.setAttribute('aria-label', `复制「${title}」的任务定位`);
   if (version) copy.dataset.version = version.id;
   appendActionIcon(copy, 'M8 8h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2ZM3 16a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v2');
@@ -464,14 +790,17 @@ function editTaskActions(project, version, title) {
   const menu = element('div', '', 'project-more-menu');
   menu.popover = 'auto';
   trigger.popoverTargetElement = menu;
-  const disabled = managing.has(project.id);
-  if (project.hasEditDirectory) {
-    menu.append(actionButton(project, 'folder', '打开目录', disabled, () => {
+  if (project.hasEditNotes) {
+    const notes = actionButton(project, 'edit-notes', '剪辑记录', false, () => {
       menu.hidePopover();
-      manageDirectory(project, 'edit', 'folder', version ? { version: version.id } : undefined);
-    }));
+      trigger.focus({ preventScroll: true });
+      void openEditNotes(project);
+    });
+    notes.setAttribute('aria-haspopup', 'dialog');
+    if (version) notes.dataset.version = version.id;
+    menu.append(notes);
   }
-  menu.append(actionButton(project, 'delete-task', project.versions.length > 1 ? '删除项目任务' : '删除任务', disabled, () => {
+  menu.append(actionButton(project, 'delete-task', project.versions.length > 1 ? '删除项目任务' : '删除任务', !canManageProject(project), () => {
     menu.hidePopover();
     removeEditTask(project);
   }));
@@ -546,7 +875,11 @@ function deliveryCard(entry) {
     thumbnail.addEventListener('click', () => openDeliveryPreview(entry));
     showThumbnail(thumbnail, project, { file });
     const actions = element('div', '', 'delivery-actions');
+    actions.setAttribute('role', 'group');
+    actions.setAttribute('aria-label', '成片操作');
     actions.append(
+      deliveryIconButton(entry, 'note', '编辑备注', false,
+        'm15 5 4 4M4 20l4.5-1L20 7.5a2.8 2.8 0 0 0-4-4L4.5 15 4 20Z', () => openDeliveryNote(entry)),
       deliveryIconButton(entry, 'folder', '打开目录', managing.has(project.id),
         'M3 17V6a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v1M3 17a2 2 0 0 0 2 2h13.5a2 2 0 0 0 1.9-1.4l1.6-5.3a1 1 0 0 0-1-1.3H7a2 2 0 0 0-1.9 1.4L3 17Z'),
       deliveryIconButton(entry, 'trash', '移除成片', !canManageProject(project),
@@ -554,6 +887,8 @@ function deliveryCard(entry) {
     );
     cover.append(thumbnail, actions);
   }
+  const note = project.delivery.notes?.[file];
+  if (note) cover.append(element('span', note, 'delivery-note-tag'));
   const date = element('time', project.date?.replaceAll('-', '.') ?? '', 'delivery-date');
   if (project.date) date.dateTime = project.date;
   card.append(cover, element('h2', title, 'name'));
@@ -564,8 +899,8 @@ function deliveryCard(entry) {
   return card;
 }
 
-function deliveryIconButton({ project, file, title }, action, label, disabled, pathData) {
-  const button = actionButton(project, action, '', disabled, () => manageDirectory(project, 'delivery', action, { file }, title));
+function deliveryIconButton({ project, file, title }, action, label, disabled, pathData, onClick) {
+  const button = actionButton(project, action, '', disabled, onClick ?? (() => manageDirectory(project, 'delivery', action, { file }, title)));
   button.dataset.version = file;
   button.className = 'delivery-action';
   button.title = label;
@@ -574,7 +909,65 @@ function deliveryIconButton({ project, file, title }, action, label, disabled, p
   return button;
 }
 
-function appendActionIcon(button, pathData) {
+function openDeliveryNote({ project, file, title }) {
+  noteSelection = { projectId: project.id, file };
+  deliveryNoteVideo.textContent = title;
+  deliveryNoteInput.value = project.delivery.notes?.[file] ?? '';
+  deliveryNoteError.hidden = true;
+  deliveryNote.showModal();
+}
+
+deliveryNoteClose.addEventListener('click', () => deliveryNote.close());
+deliveryNote.addEventListener('cancel', event => {
+  if (deliveryNoteSave.disabled) event.preventDefault();
+});
+deliveryNote.addEventListener('close', () => {
+  if (deliveryNote.open || !noteSelection) return;
+  const { projectId, file } = noteSelection;
+  noteSelection = undefined;
+  if (view === 'delivery') {
+    Array.from(projectList.querySelectorAll('[data-action="note"]'))
+      .find(button => button.dataset.project === projectId && button.dataset.version === file)
+      ?.focus({ preventScroll: true });
+  }
+});
+deliveryNote.querySelector('form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!noteSelection || deliveryNoteSave.disabled) return;
+  const selection = noteSelection;
+  const { projectId, file } = selection;
+  const params = new URLSearchParams({ file });
+  const note = deliveryNoteInput.value;
+  deliveryNoteInput.readOnly = deliveryNoteClose.disabled = deliveryNoteSave.disabled = true;
+  deliveryNoteError.hidden = true;
+  try {
+    const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/delivery/note?${params}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ note }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error);
+    if (projectEvents?.readyState !== EventSource.OPEN) {
+      const project = projects.find(item => item.id === projectId);
+      if (project?.delivery?.files.includes(file)) {
+        project.delivery.notes = { ...project.delivery.notes, [file]: data.note };
+        render();
+      }
+    }
+    if (noteSelection === selection) deliveryNote.close();
+  } catch (error) {
+    if (noteSelection === selection) {
+      deliveryNoteError.textContent = error.message || '备注保存失败，请重试';
+      deliveryNoteError.hidden = false;
+      deliveryNoteInput.focus();
+    }
+  } finally {
+    deliveryNoteInput.readOnly = deliveryNoteClose.disabled = deliveryNoteSave.disabled = false;
+  }
+});
+
+function appendActionIcon(container, pathData) {
   const namespace = 'http://www.w3.org/2000/svg';
   const icon = document.createElementNS(namespace, 'svg');
   icon.setAttribute('viewBox', '0 0 24 24');
@@ -582,7 +975,7 @@ function appendActionIcon(button, pathData) {
   const path = document.createElementNS(namespace, 'path');
   path.setAttribute('d', pathData);
   icon.append(path);
-  button.append(icon);
+  container.append(icon);
 }
 
 function actionButton(project, action, label, disabled, onClick) {
@@ -714,7 +1107,7 @@ async function requestDirectoryAction(project, section, action, target) {
 }
 
 function canManageProject(project) {
-  return !managing.has(project.id) && !opening.has(project.id) && !project.busy;
+  return !managing.has(project.id) && !opening.has(project.id) && !submittingExports.has(project.id) && !project.busy;
 }
 
 function selectableCheckboxes() {
@@ -731,6 +1124,8 @@ function updateBatchControls() {
   batchToggle.textContent = selecting ? '取消选择' : '批量选择';
   batchToggle.setAttribute('aria-expanded', String(selecting));
   batchToggle.disabled = removing;
+  batchCopy.hidden = delivery;
+  batchCopy.disabled = removing || !count;
   batchSelectAll.disabled = removing || !selectable.length;
   batchSelectAll.textContent = allSelected ? '取消全选' : '全选';
   batchRemove.disabled = removing || !count ||
@@ -865,8 +1260,27 @@ function updateProjects(data) {
     return;
   }
   if (!connected || JSON.stringify(data.projects) !== JSON.stringify(projects)) {
+    const progressOnly = connected && data.projects.length === projects.length &&
+      data.projects.every((project, index) => {
+        const previous = projects[index];
+        const comparable = project.state === 'exporting' && previous.state === 'exporting'
+          ? { ...project, stage: previous.stage }
+          : project;
+        return JSON.stringify(comparable) === JSON.stringify(previous);
+      });
     projects = data.projects;
-    render();
+    if (progressOnly) {
+      const stages = new Map(projects.map(project => [project.id, project.stage]));
+      for (const stage of projectList.querySelectorAll('[data-export-project]')) {
+        const detail = stages.get(stage.dataset.exportProject);
+        if (detail && detail !== stage.textContent) {
+          stage.textContent = detail;
+          stage.title = detail;
+        }
+      }
+    } else {
+      render();
+    }
   }
   connected = true;
 }
@@ -918,7 +1332,7 @@ async function refresh() {
     const response = await fetch('/api/projects?refresh=1');
     const data = await response.json();
     if (!response.ok) throw new Error(data.error);
-    if (view !== 'templates' && projectEvents?.readyState !== EventSource.OPEN) updateProjects(data);
+    if (!archiveView.hidden && projectEvents?.readyState !== EventSource.OPEN) updateProjects(data);
   } catch (error) {
     showToast(error.message);
   } finally {

@@ -14,14 +14,14 @@
 <body>
   <header class="top">
     <div class="frame top-inner">
-      <div class="brand">
+      <a class="brand" href="/templates" aria-label="灵途快剪，返回剪辑模板">
         <img class="brand-icon" src="/quickcut-icon.png" width="42" height="42" alt="">
         <span class="brand-copy">灵途快剪</span>
-      </div>
+      </a>
       <nav class="view-nav" aria-label="工作台视图">
+        <a href="/templates" data-view="templates">剪辑模板</a>
         <a href="/tasks" data-view="edit" aria-current="page">剪辑任务</a>
         <a href="/delivery" data-view="delivery">成品库</a>
-        <a href="/templates" data-view="templates">剪辑模板</a>
       </nav>
       <div class="sync">
         <button type="button" id="refresh" aria-label="立即刷新" title="立即刷新">
@@ -29,13 +29,16 @@
             <path d="M20 7v5h-5M4 17v-5h5M6.1 7a7 7 0 0 1 11.8-1L20 9M4 15l2.1 3A7 7 0 0 0 17.9 17"/>
           </svg>
         </button>
-        <button type="button" class="cli-status" id="cli-status" data-state="checking" aria-label="灵途 CLI，检测中">
+        <a class="cli-status" id="cli-status" href="/authorizations" data-view="authorizations" data-title="授权信息" data-state="checking" aria-label="灵途 CLI 授权信息，检测中">
           <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="m4 17 6-6-6-6m8 14h8"></path>
           </svg>
           <span>CLI</span>
           <span class="cli-status-details" aria-live="polite"><span class="cli-status-label">检测中</span></span>
-        </button>
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m9 6 6 6-6 6"/>
+          </svg>
+        </a>
       </div>
     </div>
   </header>
@@ -67,11 +70,42 @@
     </form>
   </dialog>
   <main class="frame">
-    <section id="template-view" aria-label="剪辑模板" hidden>
+    <section id="authorization-view" aria-labelledby="authorization-title" hidden>
+      <header class="authorization-heading">
+        <h1 id="authorization-title" tabindex="-1">授权信息</h1>
+        <button type="button" class="open-project" id="authorization-refresh">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 7v5h-5M4 17v-5h5M6.1 7a7 7 0 0 1 11.8-1L20 9M4 15l2.1 3A7 7 0 0 0 17.9 17"/>
+          </svg>
+          <span>刷新状态</span>
+        </button>
+      </header>
+      <div id="authorization-setup" class="authorization-notice" hidden>
+        <p></p>
+        <button type="button" class="open-project" aria-haspopup="dialog">安装指引</button>
+      </div>
+      <p id="authorization-error" class="authorization-notice" role="alert" hidden></p>
+      <div class="authorization-list" aria-busy="true">
+        <table aria-label="平台授权与余额">
+          <thead>
+            <tr>
+              <th scope="col">平台</th>
+              <th scope="col">授权状态</th>
+              <th scope="col">账号 / 工作区</th>
+              <th scope="col">可用余额</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td colspan="4" class="authorization-placeholder">正在读取各平台授权与余额</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section id="template-view" aria-label="剪辑模板">
       <ul id="templates" class="template-list" role="list"></ul>
       <p id="template-status" class="empty-state" role="status">正在读取模板库…</p>
     </section>
-    <section id="archive-view" aria-label="剪辑任务">
+    <section id="archive-view" aria-label="剪辑任务" hidden>
       <div class="filters">
         <div id="filters" role="group" aria-label="按状态筛选"></div>
         <p id="delivery-summary" class="delivery-summary" hidden></p>
@@ -81,6 +115,7 @@
           <button id="archive-batch-toggle" class="open-project" type="button" aria-controls="archive-batch" aria-expanded="false">批量选择</button>
         </div>
         <div id="archive-batch" role="group" aria-label="批量操作" hidden>
+          <button id="archive-batch-copy" class="open-project" type="button" hidden disabled>复制</button>
           <button id="archive-batch-select-all" class="open-project" type="button">全选</button>
           <button id="archive-batch-remove" class="open-project" type="button">移除所选</button>
         </div>
@@ -95,6 +130,54 @@
       <button type="submit" class="open-project" aria-label="关闭模板预览" autofocus>关闭</button>
     </form>
     <iframe id="template-preview-frame" title="模板样式预览" sandbox="allow-scripts"></iframe>
+  </dialog>
+  <dialog id="publication-preview" aria-labelledby="publication-preview-title">
+    <form method="dialog" class="template-preview-heading">
+      <h2 id="publication-preview-title"></h2>
+      <button type="submit" class="open-project" aria-label="关闭发布资料" autofocus>关闭</button>
+    </form>
+    <div id="publication-layout">
+      <section id="publication-cover" aria-labelledby="publication-cover-title">
+        <header class="publication-section-heading">
+          <h3 id="publication-cover-title">封面</h3>
+          <div id="publication-cover-options" role="group" aria-label="封面比例"></div>
+        </header>
+        <div id="publication-cover-image"></div>
+      </section>
+      <section id="publication-plan" aria-labelledby="publication-plan-title">
+        <header class="publication-section-heading">
+          <h3 id="publication-plan-title">发布计划</h3>
+          <span id="publication-plan-state" class="project-state ready" hidden>待确认</span>
+        </header>
+        <article id="publication-plan-content" aria-busy="false"></article>
+      </section>
+    </div>
+  </dialog>
+  <dialog id="edit-notes" aria-labelledby="edit-notes-title" aria-describedby="edit-notes-project">
+    <form method="dialog" class="template-preview-heading">
+      <h2 id="edit-notes-title">剪辑记录</h2>
+      <button type="submit" class="open-project" aria-label="关闭剪辑记录" autofocus>关闭</button>
+    </form>
+    <div class="edit-notes-body">
+      <p id="edit-notes-project"></p>
+      <div id="edit-notes-content" aria-live="polite"></div>
+    </div>
+  </dialog>
+  <dialog id="delivery-note" class="confirm-dialog" aria-labelledby="delivery-note-title" aria-describedby="delivery-note-video">
+    <form>
+      <header class="confirm-dialog-header">
+        <h2 id="delivery-note-title">成片备注</h2>
+        <button type="button" id="delivery-note-close" class="confirm-dialog-close" aria-label="关闭弹窗">×</button>
+      </header>
+      <div class="confirm-dialog-body delivery-note-body">
+        <p id="delivery-note-video"></p>
+        <div class="delivery-note-editor">
+          <input id="delivery-note-input" type="text" maxlength="120" placeholder="输入备注" aria-label="备注" autofocus>
+          <button type="submit" id="delivery-note-save" class="open-project confirm-dialog-primary">保存</button>
+        </div>
+        <p id="delivery-note-error" role="alert" hidden></p>
+      </div>
+    </form>
   </dialog>
   <dialog id="delivery-preview" aria-labelledby="delivery-preview-title">
     <form method="dialog" class="delivery-preview-heading">

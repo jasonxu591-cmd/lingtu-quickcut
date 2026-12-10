@@ -1,6 +1,6 @@
 {
   "name": "openfilm-remix-mvp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -19,7 +19,7 @@
     "template": "node scripts/apply-template.mjs"
   },
   "dependencies": {
-    "openfilm": "0.5.3"
+    "openfilm": "0.5.5"
   },
   "engines": {
     "node": ">=22.13.0"

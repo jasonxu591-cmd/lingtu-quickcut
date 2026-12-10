@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { PROJECT_DIR } from 'openfilm/kernel/project-folder';
-import { cli, openfilm, requireMediaTools, root, run } from './common.mjs';
+import { cli, openfilm, requireMediaTools, root, run, webRoot } from './common.mjs';
 import { trackProject } from './project-status.mjs';
 
 function projectFolder(folder) {
@@ -59,11 +59,15 @@ end run`;
 cli(async () => {
   const [command = 'open', ...words] = process.argv.slice(2);
   if (command !== 'open') {
+    const help = words.find(word => word === '-h' || word === '--help');
+    if (help) return openfilm([command, help], webRoot);
     const [folder, ...args] = words;
     const path = resolve(root, folder ?? 'web/output/demo');
     const runCommand = () => openfilm([command, ...args], path);
     const stage = { look: '检查画面', render: '渲染成片' }[command];
-    return stage ? trackProject(path, stage, runCommand, { persist: false }) : runCommand();
+    if (!stage) return runCommand();
+    const activeState = command === 'render' ? 'exporting' : 'editing';
+    return trackProject(path, stage, runCommand, { activeState, persist: false });
   }
 
   const launchBrowser = words.includes('--browser') && !process.env.OPENFILM_NO_BROWSER;
