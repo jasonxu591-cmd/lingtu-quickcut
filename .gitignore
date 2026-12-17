@@ -20,7 +20,10 @@ output/
 /web/assets/emoji/noto-emoji/3D/png/512/
 
 # Keep local templates out of the public edition
-/templates/
+/templates/*
+!/templates/live-action.mjs
+!/templates/shot-timeline.mjs
+*.quickcut
 
 # Local backups created by the Lingtu CLI
 /.agents/.lingtu-skill-backups/

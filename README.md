@@ -1,6 +1,6 @@
 # 灵途快剪 · Lingtu QuickCut
 
-**版本 V0.3** · [GitHub Releases](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases) · [使用指南（飞书）](https://ecn3g2p9cy8r.feishu.cn/wiki/SBCcwYyKIiWmdkko1sYcYVbenrc)
+**版本 V0.4** · [下载 V0.4 ZIP](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases/download/V0.4/lingtu-quickcut-V0.4.zip) · [GitHub Releases](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases) · [使用指南（飞书）](https://ecn3g2p9cy8r.feishu.cn/wiki/SBCcwYyKIiWmdkko1sYcYVbenrc)
 
 把原片交给 Codex，批量剪口播、录屏或短视频。也可以给一条参考片，让 Codex 用你的素材还原它的开场、镜头节奏和字幕风格。剪好后在任务面板逐条打开工程，确认当前版本后再导出。
 
@@ -9,13 +9,13 @@
 ## 快速开始
 
 1. **准备运行环境。** 安装 Node.js 22.13 或更新版本、npm 和 FFmpeg（含 FFprobe）。macOS 可以用 `brew install ffmpeg`。首次启动 Studio 需要联网下载 Chromium。 [FFmpeg 下载](https://ffmpeg.org/download.html)
-2. **打开项目并安装依赖。** 解压 `lingtu-quickcut-V0.3.zip` 后，用 Codex 打开 `lingtu-quickcut-V0.3` 文件夹，在该目录运行下方命令。也可以克隆本仓库，在项目根目录运行同一条命令。
+2. **打开项目并安装依赖。** 解压 `lingtu-quickcut-V0.4.zip` 后，用 Codex 打开 `lingtu-quickcut-V0.4` 文件夹，在该目录运行下方命令。也可以克隆本仓库，在项目根目录运行同一条命令。
 
    ```sh
    npm --prefix web ci
    ```
 
-   macOS 上如果 `unzip` 提示中文文件名乱码或 `Illegal byte sequence`，可在 ZIP 所在目录运行 `ditto -x -k lingtu-quickcut-V0.3.zip .`。
+   macOS 上如果 `unzip` 提示中文文件名乱码或 `Illegal byte sequence`，可在 ZIP 所在目录运行 `ditto -x -k lingtu-quickcut-V0.4.zip .`。
 
 3. **把素材发给 Codex。** 可以直接说「参考这条样片的开场和镜头节奏，用我上传的素材剪一条，先给我预览工程。」批量剪辑时，一起说明每组素材对应哪条视频。
 4. **打开任务面板。** 在项目根目录运行下方命令，再打开浏览器。 [本地任务面板](http://127.0.0.1:4318)
@@ -26,11 +26,11 @@
 
 5. **预览并导出。** 在「剪辑任务」打开工程，在 Studio 检查剪点、字幕和声音。确认当前版本并准备好「发布方案」后，在任务面板点「导出」。面板显示进度，校验成片后归档 MP4 和 SRT，可在「成品库」播放和切换。
 
-## V0.3 更新
+## V0.4 更新
 
-- 剪辑任务可直接确认导出带字幕的成片，显示渲染进度并在归档前完整解码校验。
-- 工作台支持查看封面和发布方案、复制抖音或小红书文案、查看剪辑记录和编辑成片备注。右上角的「CLI」可查看授权状态。
-- 升级到 OpenFilm 0.5.5。源码附带 macOS 和 Windows 启动器构建脚本。 [启动器构建说明](docs/advanced.md#构建启动器)
+- 同事想复用你调好的带货视频样式时，在「剪辑模板」将鼠标移到卡片右上角，点击「导出模板包」。把 `.quickcut` 文件发给对方，对方点击「导入模板包」即可安装。文件传递不需要登录。
+- 点击卡片即可展开预览。版本号和更新时间显示在卡片底部。支持查看云端更新提示、确认更新和备份旧版，检测到本地修改会停止覆盖。云端推送、链接安装和版本检查需要灵途创作模板服务开放。
+- 升级到 OpenFilm 0.5.7。升级时先退出旧面板，将新版解压到新目录并安装依赖。备份并迁移自己的模板子目录和交付资料，保留新版共用脚本。不要覆盖旧项目。
 
 ## 素材和成片在哪里
 

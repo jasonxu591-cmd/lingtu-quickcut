@@ -14,7 +14,7 @@ export function readTemplates() {
     throw error;
   }
   for (const folder of folders) {
-    if (!folder.isDirectory()) continue;
+    if (!folder.isDirectory() || folder.name.startsWith('.install-')) continue;
     const dir = join(templateRoot, folder.name);
     try {
       const manifest = JSON.parse(readFileSync(join(dir, 'template.json'), 'utf8'));

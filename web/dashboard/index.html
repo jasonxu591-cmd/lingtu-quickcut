@@ -102,6 +102,14 @@
       </div>
     </section>
     <section id="template-view" aria-label="剪辑模板">
+      <form id="template-cloud">
+        <a id="cloud-library" href="https://create.ailingtu.cn/video-templates" target="_blank" rel="noopener noreferrer">灵途创作模板库 ↗</a>
+        <input id="cloud-link" type="url" aria-label="模板分享链接" placeholder="粘贴模板分享链接" required autocomplete="off">
+        <button class="open-project">下载安装</button>
+        <button class="open-project" type="button" id="cloud-import">导入模板包</button>
+        <input hidden type="file" accept=".quickcut" id="cloud-file">
+      </form>
+      <p id="cloud-status" role="status"></p>
       <ul id="templates" class="template-list" role="list"></ul>
       <p id="template-status" class="empty-state" role="status">正在读取模板库…</p>
     </section>

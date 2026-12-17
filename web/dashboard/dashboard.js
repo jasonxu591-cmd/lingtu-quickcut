@@ -69,6 +69,10 @@ const taskUpdatedTime = new Intl.DateTimeFormat('zh-CN', {
   month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
   hourCycle: 'h23', timeZone: 'Asia/Shanghai',
 });
+const templateUpdatedTime = new Intl.DateTimeFormat('zh-CN', {
+  month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  hourCycle: 'h23', timeZone: 'Asia/Shanghai',
+});
 const projectDay = new Intl.DateTimeFormat('sv-SE', {
   year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'Asia/Shanghai',
 });
@@ -182,8 +186,94 @@ function element(tag, text, className) {
   return node;
 }
 
+const cloudLink = document.querySelector('#cloud-link');
+const cloudFile = document.querySelector('#cloud-file');
+const cloudStatus = document.querySelector('#cloud-status');
+const libraryLink = document.querySelector('#cloud-library');
+let transferring = false;
+async function transferTemplate(kind, body, id = '') {
+  if (transferring) return;
+  transferring = true;
+  const push = kind === 'push';
+  const upgrade = kind === 'upgrade';
+  let base = '';
+  const audience = { label: '向已安装旧版的人提供本次更新（含脚本和素材）', checked: true };
+  async function request(confirm = '') {
+    const response = await fetch('/api/templates/transfer', {
+      method: 'POST', headers: { kind, id, confirm, base, audience: base && base !== "first" && audience.checked ? "installed" : "private" }, body,
+    });
+    if (response.ok && kind === 'export' && confirm) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(await response.blob());
+      a.download = id + '.quickcut';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      return;
+    }
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error);
+    return result;
+  }
+  try {
+    cloudStatus.textContent = '正在检查模板…';
+    const pkg = await request();
+    base = pkg.base;
+    cloudStatus.textContent = '';
+    if (push && !pkg.canPush) {
+      cloudStatus.textContent = '云端推送需配置 LINGTU_CLI_KEY。也可使用卡片右上角的「导出模板包」直接分享。';
+      return;
+    }
+    if (pkg.unchanged && pkg.version === pkg.localVersion) {
+      showToast('内容没有变化，已是最新版本 v' + pkg.version);
+      return;
+    }
+    const updating = push && pkg.prior && !pkg.unchanged;
+    const hint = pkg.unchanged ? '云端已有相同内容，仅同步本地版本号。'
+      : updating ? '新版默认不公开，旧版本与原分享链接保留。取消勾选可仅保存私有版本。'
+      : upgrade ? '更新会替换本地模板并备份旧版。脚本会在套用时运行，请确认来源可信。'
+      : kind === 'export'
+      ? '模板包可直接发给协作者。请确认下列文件均有权分发，不含私人素材、账号或凭据。'
+      : push
+      ? `将推送至灵途创作（${pkg.workspace}），仅自己可见。请确认下列文件不含私人素材和账号信息。`
+      : '模板中的脚本会在套用时运行，可访问本机文件。请核对来源，仅安装可信模板。';
+    if (!await confirmAction({
+      title: pkg.prior || upgrade ? pkg.name + ' · v' + (pkg.prior && !pkg.unchanged ? pkg.prior : pkg.localVersion) + ' → v' + pkg.version : pkg.name + ' · v' + pkg.version,
+      option: updating ? audience : undefined,
+      message: [hint, '', ...pkg.files, '', 'SHA-256 ' + pkg.sha].join('\n'),
+      confirmLabel: pkg.unchanged ? '同步版本号' : updating ? '确认更新' : upgrade ? '信任并更新' : kind === 'export' ? '导出模板包' : push ? '确认推送' : '信任并安装',
+    })) return;
+    cloudStatus.textContent = kind === 'export' ? '正在导出…' : push ? '正在推送…' : '正在安装…';
+    await request(pkg.sha);
+    if (kind === 'export') {
+      cloudStatus.textContent = '已导出 .quickcut 模板包。对方可在「剪辑模板」中点「导入模板包」。';
+      return;
+    }
+    if (kind === 'link') cloudLink.value = '';
+    await refreshingTemplates;
+    await refreshTemplates();
+    cloudStatus.textContent = updating || upgrade ? '「' + pkg.name + '」已更新至 v' + pkg.version : push ? `「${pkg.name}」已推送，可在灵途创作模板库中分享。` : `已安装「${pkg.name}」`;
+  } catch (error) {
+    cloudStatus.textContent = error.message;
+  } finally {
+    transferring = false;
+  }
+}
+document.querySelector('#template-cloud').addEventListener('submit', event => {
+  event.preventDefault();
+  void transferTemplate('link', cloudLink.value);
+});
+document.querySelector('#cloud-import').addEventListener('click', () => cloudFile.click());
+cloudFile.addEventListener('change', () => {
+  const file = cloudFile.files[0];
+  cloudFile.value = '';
+  if (!file) return;
+  if (file.size > 10 * 1024 * 1024 + 100) cloudStatus.textContent = '模板包不能超过 10 MB';
+  else void transferTemplate('file', file);
+});
+
 function templateCard(template) {
   const card = element('li', '', 'template-card');
+  card.dataset.template = template.id;
   if (template.thumbnail) {
     const image = element('img', '', 'template-thumbnail');
     image.alt = '';
@@ -193,10 +283,12 @@ function templateCard(template) {
     card.append(image);
   }
   const details = element('div', '', 'template-details');
-  const actions = element('div', '', 'template-actions');
+  const actions = element('div', '', 'delivery-actions template-actions');
+  actions.setAttribute('role', 'group');
+  actions.setAttribute('aria-label', '模板操作');
   details.append(element('h2', template.name, 'name'), element('p', template.description));
   if (template.preview) {
-    const preview = element('button', '查看预览', 'template-link');
+    const preview = element('button', '', 'template-preview-trigger');
     preview.type = 'button';
     preview.setAttribute('aria-label', `查看「${template.name}」预览`);
     preview.setAttribute('aria-haspopup', 'dialog');
@@ -206,9 +298,27 @@ function templateCard(template) {
       templatePreviewFrame.src = template.preview;
       templatePreview.showModal();
     });
-    actions.append(preview);
+    card.append(preview);
   }
-  const remove = element('button', '删除', 'open-project template-delete');
+  const push = element('button', '', 'delivery-action template-push');
+  push.title = '推送到灵途创作模板库';
+  push.setAttribute('aria-haspopup', 'dialog');
+  appendActionIcon(push, 'M12 21V10m-4 4 4-4 4 4M5 17a5 5 0 0 1 1-10 7 7 0 0 1 13 2 4 4 0 0 1 0 8');
+  push.type = 'button';
+  push.setAttribute('aria-label', '推送「' + template.name + '」到灵途创作模板库');
+  push.addEventListener('click', () => transferTemplate('push', undefined, template.id));
+  const save = element('button', '', 'delivery-action template-export');
+  save.type = 'button';
+  save.title = '导出模板包';
+  save.setAttribute('aria-label', '导出「' + template.name + '」模板包');
+  save.setAttribute('aria-haspopup', 'dialog');
+  appendActionIcon(save, 'M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4');
+  save.addEventListener('click', () => transferTemplate('export', undefined, template.id));
+  actions.append(save, push);
+  const remove = element('button', '', 'delivery-action template-delete');
+  remove.title = '删除模板';
+  remove.dataset.action = 'trash';
+  appendActionIcon(remove, 'M3 6h18M10 11v6m4-6v6M5 6l1 14h12l1-14M9 6V3h6v3');
   remove.type = 'button';
   remove.dataset.deleteTemplate = template.id;
   remove.disabled = deletingTemplates.has(template.id);
@@ -216,8 +326,16 @@ function templateCard(template) {
   remove.setAttribute('aria-haspopup', 'dialog');
   remove.addEventListener('click', () => deleteTemplate(template, remove, card));
   actions.append(remove);
-  details.append(actions);
-  card.append(details);
+  const meta = element('div', '', 'template-meta');
+  if (template.version) meta.append(element('span', `v${String(template.version).replace(/^v/i, '')}`));
+  if (template.updatedAt) {
+    const date = new Date(template.updatedAt);
+    const time = element('time', `${template.createdOnly ? '创建于' : '更新于'} ${templateUpdatedTime.format(date)}`);
+    time.dateTime = date.toISOString();
+    meta.append(time);
+  }
+  details.append(meta);
+  card.append(actions, details);
   return card;
 }
 
@@ -261,14 +379,55 @@ function refreshTemplates() {
   return refreshingTemplates;
 }
 
+let checkSerial = 0;
+async function checkUpdates() {
+  const serial = ++checkSerial;
+  try {
+    const response = await fetch('/api/templates/updates', {method:'POST'});
+    if (!response.ok) throw Error();
+    const {results,offline} = await response.json();
+    if (serial !== checkSerial) return;
+    for (const card of templateList.children) {
+      const id = card.dataset.template;
+      const info = results.find(item=>item.id===id);
+      const push = card.querySelector('.template-push');
+      if (info?.pushed) {
+        push.title = '更新灵途创作模板库 · 云端 v' + info.pushed;
+        push.querySelector('path').setAttribute('d','M20 11a8 8 0 0 0-14-5L3 9m0-6v6h6M4 13a8 8 0 0 0 14 5l3-3m0 6v-6h-6');
+        push.setAttribute('aria-label','更新「' + card.querySelector('h2').textContent + '」到灵途创作模板库');
+      }
+      const old = card.querySelector('.template-upgrade');
+      if (!info?.available) {
+        if(!offline) old?.remove();
+        continue;
+      }
+      const badge = old || element('button','','template-upgrade');
+      badge.type='button';
+      badge.textContent = '更新至 v' + info.available;
+      badge.setAttribute('aria-haspopup','dialog');
+      if (!old) {
+        badge.addEventListener('click',()=>transferTemplate('upgrade',undefined,id));
+        card.append(badge);
+      }
+    }
+    libraryLink.title = offline ? '部分更新检查失败，请稍后重试' : '';
+  } catch { libraryLink.title = '暂时无法检查模板更新'; }
+}
+setInterval(()=>{if(view==='templates' && !document.hidden && !transferring)void checkUpdates()}, 300000);
+document.addEventListener('visibilitychange',()=>{
+  if(view==='templates' && !document.hidden && !transferring)void checkUpdates();
+});
+
 async function loadTemplates() {
   try {
     const response = await fetch('/api/templates');
     if (!response.ok) throw new Error('无法读取模板库');
-    const { templates } = await response.json();
+    const { templates, library } = await response.json();
+    if (library) libraryLink.href = library;
     templateList.replaceChildren(...templates.map(templateCard));
+    void checkUpdates();
     templateStatus.hidden = templates.length > 0;
-    templateStatus.textContent = '暂无剪辑模板';
+    templateStatus.textContent = '暂无剪辑模板，点击「导入模板包」安装可信的 .quickcut 文件。';
   } catch {
     templateStatus.textContent = '无法读取模板库，请刷新重试';
     templateStatus.hidden = false;

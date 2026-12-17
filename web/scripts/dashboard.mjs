@@ -11,6 +11,7 @@ import { projectCovers } from './project-covers.mjs';
 import { readCliAuthorizations, readCliStatus } from './cli-status.mjs';
 import { deliveryDuration, streamDeliveryVideo } from './delivery-preview.mjs';
 import { listTemplatePreviews, readTemplateAsset } from './template-preview.mjs';
+import { transfer, library, templateUpdates } from './template-cloud.mjs';
 import { readTemplates } from './template-catalog.mjs';
 
 const host = '127.0.0.1';
@@ -189,7 +190,24 @@ const server = createServer(async (req, res) => {
       return send(res, 200, await readCliAuthorizations());
     }
     if (req.method === 'GET' && url.pathname === '/api/templates') {
-      return send(res, 200, { templates: listTemplatePreviews() });
+      return send(res, 200, { templates: listTemplatePreviews(), library });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/templates/updates') {
+      if (req.headers.origin !== origin) return send(res, 403, { error: '请从本地模板库操作' });
+      return send(res, 200, await templateUpdates());
+    }
+    if (req.method === 'POST' && url.pathname === '/api/templates/transfer') {
+      if (req.headers.origin !== origin) return send(res, 403, { error: '请从本地模板库操作' });
+      try {
+        const result = await transfer(req);
+        if (Buffer.isBuffer(result)) {
+          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' });
+          return res.end(result);
+        }
+        return send(res, 200, result);
+      } catch (error) {
+        return send(res, 400, { error: error instanceof RangeError ? error.message : '操作失败，请检查网络和模板文件' });
+      }
     }
     const templateTrash = url.pathname.match(/^\/api\/templates\/([^/]+)\/trash$/);
     if (req.method === 'POST' && templateTrash) {

@@ -12,15 +12,27 @@ dialog.addEventListener('click', event => {
   }
 });
 
-export async function confirmAction({ title, message, confirmLabel = '确认' }) {
+export async function confirmAction({ title, message, confirmLabel = '确认', option }) {
   if (pending || dialog.open) return false;
   heading.textContent = title;
   description.textContent = message;
   confirmButton.textContent = confirmLabel;
+  const choice = document.createElement('label');
+  const checkbox = document.createElement('input');
+  if (option) {
+    checkbox.type = 'checkbox';
+    checkbox.checked = option.checked;
+    choice.append(checkbox, ' ' + option.label);
+    description.before(choice);
+  }
   dialog.returnValue = 'cancel';
   dialog.showModal();
   pending = true;
   await new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
+  if (option) {
+    option.checked = checkbox.checked;
+    choice.remove();
+  }
   pending = false;
   return dialog.returnValue === 'confirm';
 }
