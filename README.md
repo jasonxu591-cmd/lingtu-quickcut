@@ -1,6 +1,6 @@
 # 灵途快剪 · Lingtu QuickCut
 
-**版本 V0.4** · [下载 V0.4 ZIP](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases/download/V0.4/lingtu-quickcut-V0.4.zip) · [GitHub Releases](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases) · [使用指南（飞书）](https://ecn3g2p9cy8r.feishu.cn/wiki/SBCcwYyKIiWmdkko1sYcYVbenrc)
+**版本 V0.4** · [下载 V0.4 ZIP](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases/download/V0.4/lingtu-quickcut-V0.4.zip) · [GitHub Releases](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases) · [AI 批量剪辑工作流教程](https://link2.cn/t/video-editing-workflow)
 
 把原片交给 Codex，批量剪口播、录屏或短视频。也可以给一条参考片，让 Codex 用你的素材还原它的开场、镜头节奏和字幕风格。剪好后在任务面板逐条打开工程，确认当前版本后再导出。
 
