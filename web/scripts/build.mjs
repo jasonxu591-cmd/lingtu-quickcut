@@ -1,3 +1,4 @@
+import { reviewProject } from './edit-review.mjs';
 import { readFileSync, mkdirSync, copyFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve, dirname, join, extname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -75,6 +76,7 @@ export function build(configPath, outputPath) {
   <section><audio id="voiceover" src="${voiceAsset}#t=0,${finalDuration}" volume="1"></audio></section>
   ${musicTrack}</body></html>`);
   writeFileSync(join(out,'manifest.json'), JSON.stringify({ createdAt:new Date().toISOString(), config:relative(root,source), openfilm:openfilmPackage.version, subtitleAlignment:'manual', width,height,duration:finalDuration,segments:shots.map(({file,...s})=>({...s,source:file})), originalConfig:config },null,2));
+  reviewProject(out);
   console.log(`已生成 OpenFilm 项目：${out}\n时长：${finalDuration}s / 镜头：${shots.length}\n预览：npm --prefix web run preview -- "${relative(root,out)}"\n导出：npm --prefix web run render -- "${relative(root,out)}" --subtitles`);
   return out;
 }

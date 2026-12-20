@@ -21,7 +21,7 @@ export function applyLiveAction(template, source, output) {
     .replace(/<iframe\b(?=[^>]*\bid=["'](?:overlay|gesture-title|winter-caption|commute-layer|outdoor-demo-overlay)["'])[^>]*>\s*<\/iframe>/gi, '')
     .replace(/<track\b[^>]*>(?:\s*<\/track>)?/gi, '')
     .replace(/<section\b[^>]*>\s*<\/section>/gi, '')
-    .replace(viewport, '<meta name="viewport" content="width=1080, height=1920">')
+    .replace(viewport, `<meta name="viewport" content="width=${template.layout?.width ?? 1080}, height=${template.layout?.height ?? 1920}">`)
     .replace(/<\/head>/i, '<style>body>section>:is(video,img){object-fit:cover}</style></head>');
   if (!viewport.test(film) || /<iframe\b/i.test(film))
     throw Error('请用带画幅配置的实拍基础工程，先核对并移除自定义页面或动画层');

@@ -1,3 +1,4 @@
+import { reviewFilm, reviewSummary, saveReview } from './edit-review.mjs';
 import { copyFileSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import { cli, prepareOpenfilmProject } from './common.mjs';
@@ -103,7 +104,9 @@ async function exportFilm({ project, path, delivery, plan, revision, duration, p
     const output = join(staging, video);
     await renderVideo(path, output, reportStage);
     reportStage('校验成片 · 完整解码');
-    verifyVideo(output, { width: doc.stage.w, height: doc.stage.h, duration });
+    const verified = verifyVideo(output, { width: doc.stage.w, height: doc.stage.h, duration });
+    reportStage('逐帧检查与响度测量');
+    const review = await reviewFilm(output, verified.fps);
     const latestSrt = await captions();
     if (srt !== latestSrt || statSync(film).mtimeMs !== revision || readFileSync(film, 'utf8') !== timeline) {
       throw new TaskExportError('导出期间工程或字幕有更新，请确认当前工程后重试');
@@ -127,8 +130,10 @@ async function exportFilm({ project, path, delivery, plan, revision, duration, p
     const lastPreview = notes && [...readFileSync(notes, 'utf8').matchAll(/^- 第 *(\d+) *版(?=[：:\s])/gm)].at(-1);
     const confirmed = group ? `「${group}」已确认` : lastPreview ? `第 ${lastPreview[1]} 版确认` : '当前版本已确认';
     publishFiles(staging, delivery, files, () => markProject(project, 'exported', '成片已核验并归档', {
-      note: `${confirmed}，已导出带字幕成片 ${video} 并通过完整解码。`,
+      note: `${confirmed}，已导出带字幕成片 ${video} 并通过完整解码。${reviewSummary(review)}`,
     }));
+    try { saveReview(path, review); }
+    catch { console.warn('审片报告未保存，摘要见剪辑记录。'); }
   } finally {
     rmSync(staging, { recursive: true, force: true });
   }

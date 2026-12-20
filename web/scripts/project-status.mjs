@@ -1,3 +1,4 @@
+import { reviewProject } from './edit-review.mjs';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, watch, watchFile } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -56,6 +57,12 @@ function projectIndex() {
   try {
     db.exec(`
       PRAGMA busy_timeout = 5000;
+      CREATE TABLE IF NOT EXISTS video_preferences (
+        id INTEGER PRIMARY KEY,
+        time INTEGER NOT NULL,
+        model TEXT NOT NULL,
+        tier TEXT NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS projects (
         archive TEXT NOT NULL,
         id TEXT NOT NULL,
@@ -217,6 +224,9 @@ export function markProject(path, state, stage, { note } = {}) {
   if (!['editing', 'paused', 'ready', 'exported'].includes(state)) throw new Error('状态用法：editing | paused | ready | exported');
   if (note !== undefined && !['ready', 'exported'].includes(state)) {
     throw new Error('剪辑更新只在交付预览或成片时登记');
+  }
+  if (state === 'ready') {
+    for (const film of findFilms(project)) reviewProject(film.path);
   }
   changeTask(project, (store, id) => {
     writeTask(store, id, 'status', { state, stage });
@@ -390,7 +400,7 @@ export function setDeliveryNote(id, file, note) {
   });
 }
 
-function publicationPlan(folder) {
+export function publicationPlan(folder) {
   if (!folder || !lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) return null;
   for (const name of ['发布方案.md', '发布计划.md']) {
     const file = join(folder, name);
@@ -805,4 +815,29 @@ export function projectExportTarget(id, version, revision) {
   if (!plan) return { status: 409, error: '请先为当前版本准备发布方案，再确认导出' };
   if (videos.length > 1) return { status: 409, error: '当前交付目录有多条旧成片，请先整理成片再重试' };
   return { project, path, trackingPath: film.path, delivery, plan, revision, duration: film.expectedDuration, group, previous: videos[0], stage: exportStage };
+}
+
+// The preference in effect when the archive directory was created stays with the task.
+export function videoPreference(time = Date.now()) {
+  const { db } = projectIndex();
+  return db.prepare('SELECT model, tier AS priceTier FROM video_preferences WHERE time <= ? ORDER BY time DESC, id DESC LIMIT 1').get(time);
+}
+
+export function saveVideoPreference(spec, initial = false) {
+  const store = projectIndex();
+  return writeTransaction(store, () => {
+    const current = videoPreference();
+    if (current && (initial || (current.model === spec.model && current.priceTier === spec.priceTier))) return current;
+    store.db.prepare('INSERT INTO video_preferences (time, model, tier) VALUES (?, ?, ?)').run(Date.now(), spec.model, spec.priceTier);
+    return spec;
+  });
+}
+
+export function taskVideoPreference(path) {
+  const project = projectFor(resolve(workflowRoot, path));
+  const info = project && lstatSync(project, { throwIfNoEntry: false });
+  if (!info?.isDirectory()) throw new Error('请指定视频项目归档目录');
+  const spec = videoPreference(info.birthtimeMs);
+  if (!spec) throw new Error('该任务没有记录默认模型，请核对原任务的模型或由用户指定');
+  return { ...spec, resolution: '720P' };
 }

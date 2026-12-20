@@ -3,12 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>灵途快剪 · 剪辑任务</title>
+  <title>灵途快剪 · 剪辑模板</title>
   <link rel="icon" type="image/png" sizes="128x128" href="/quickcut-icon.png">
   <link rel="stylesheet" href="/dashboard.css">
   <link rel="stylesheet" href="/components/dropdown.css">
   <link rel="stylesheet" href="/components/cli-status.css">
+  <link rel="stylesheet" href="/components/video-model.css">
   <link rel="stylesheet" href="/components/confirm-dialog.css">
+  <link rel="stylesheet" href="/product-library.css">
   <script type="module" src="/dashboard.js"></script>
 </head>
 <body>
@@ -19,24 +21,42 @@
         <span class="brand-copy">灵途快剪</span>
       </a>
       <nav class="view-nav" aria-label="工作台视图">
-        <a href="/templates" data-view="templates">剪辑模板</a>
-        <a href="/tasks" data-view="edit" aria-current="page">剪辑任务</a>
+        <a href="/products" data-view="products">产品库</a>
+        <a href="/tasks" data-view="edit">剪辑任务</a>
         <a href="/delivery" data-view="delivery">成品库</a>
       </nav>
       <div class="sync">
-        <button type="button" id="refresh" aria-label="立即刷新" title="立即刷新">
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M20 7v5h-5M4 17v-5h5M6.1 7a7 7 0 0 1 11.8-1L20 9M4 15l2.1 3A7 7 0 0 0 17.9 17"/>
-          </svg>
-        </button>
+        <a class="template-link" href="/templates" data-view="templates" data-title="剪辑模板" aria-current="page">模板</a>
+        <div class="header-model">
+          <button class="dropdown-trigger" type="button" popovertarget="model-menu" aria-label="视频模型"><span>读取视频模型…</span></button>
+          <div id="model-menu" class="dropdown-menu" popover aria-label="选择视频模型">
+            <div class="model-tiers" role="group" aria-label="视频档位">
+              <button type="button" data-tier="economy">费用优先</button>
+              <button type="button" data-tier="balanced">均衡</button>
+              <button type="button" data-tier="quality">效果优先</button>
+            </div>
+            <div class="model-options"></div>
+          </div>
+          <button class="model-help" type="button" popovertarget="model-details" aria-label="视频模型与计费说明" title="视频模型与计费说明">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="12" cy="12" r="9.5"></circle>
+              <path d="M9 9a3 3 0 1 1 5 2.24C13 12 12 12.3 12 14M12 17h.01"></path>
+            </svg>
+          </button>
+          <div id="model-details" class="dropdown-menu" popover></div>
+        </div>
         <a class="cli-status" id="cli-status" href="/authorizations" data-view="authorizations" data-title="授权信息" data-state="checking" aria-label="灵途 CLI 授权信息，检测中">
           <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="m4 17 6-6-6-6m8 14h8"></path>
           </svg>
           <span>CLI</span>
           <span class="cli-status-details" aria-live="polite"><span class="cli-status-label">检测中</span></span>
-          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m9 6 6 6-6 6"/>
+        </a>
+        <a class="tutorial-link" href="https://link2.cn/t/video-editing-workflow" target="_blank" rel="noopener noreferrer"
+          title="AI 批量剪辑工作流教程" aria-label="AI 批量剪辑工作流教程（在新标签页打开）">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="12" cy="12" r="9.5"></circle>
+            <path d="M9 9a3 3 0 1 1 5 2.24C13 12 12 12.3 12 14M12 17h.01"></path>
           </svg>
         </a>
       </div>
@@ -70,6 +90,30 @@
     </form>
   </dialog>
   <main class="frame">
+    <section id="product-view" class="product-library" aria-label="产品库" hidden>
+      <div class="product-library-layout">
+        <aside class="product-sidebar" aria-label="产品目录" hidden>
+          <div class="product-sidebar-head">
+            <label class="product-sidebar-search">
+              <input type="search" placeholder="搜索产品或品牌" aria-label="搜索产品或品牌">
+            </label>
+            <div class="product-type-filter" role="group" aria-label="按产品类型筛选"></div>
+            <div class="product-mobile-bar"></div>
+          </div>
+          <div class="product-sidebar-list"><ul class="product-sidebar-items"></ul></div>
+        </aside>
+        <div class="product-detail-canvas"></div>
+      </div>
+      <dialog class="confirm-dialog" aria-labelledby="product-title">
+        <form method="dialog">
+          <header class="confirm-dialog-header">
+            <h2 id="product-title"></h2>
+            <button type="submit" class="confirm-dialog-close" aria-label="关闭弹窗">×</button>
+          </header>
+          <div class="product-content"></div>
+        </form>
+      </dialog>
+    </section>
     <section id="authorization-view" aria-labelledby="authorization-title" hidden>
       <header class="authorization-heading">
         <h1 id="authorization-title" tabindex="-1">授权信息</h1>
@@ -120,12 +164,13 @@
         <div class="archive-controls">
           <input id="search" type="search" placeholder="搜索视频或项目" aria-label="搜索视频或项目">
           <div id="archive-date-filter"></div>
-          <button id="archive-batch-toggle" class="open-project" type="button" aria-controls="archive-batch" aria-expanded="false">批量选择</button>
         </div>
         <div id="archive-batch" role="group" aria-label="批量操作" hidden>
-          <button id="archive-batch-copy" class="open-project" type="button" hidden disabled>复制</button>
+          <span id="archive-batch-count" role="status"></span>
+          <button id="archive-batch-copy" class="open-project" type="button" disabled>复制</button>
           <button id="archive-batch-select-all" class="open-project" type="button">全选</button>
-          <button id="archive-batch-remove" class="open-project" type="button">移除所选</button>
+          <button id="archive-batch-remove" class="open-project" type="button">删除</button>
+          <button id="archive-batch-cancel" class="open-project" type="button">取消</button>
         </div>
       </div>
       <ul id="projects" class="project-list" role="list"></ul>

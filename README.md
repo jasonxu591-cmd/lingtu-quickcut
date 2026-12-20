@@ -1,6 +1,6 @@
 # 灵途快剪 · Lingtu QuickCut
 
-**版本 V0.4** · [下载 V0.4 ZIP](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases/download/V0.4/lingtu-quickcut-V0.4.zip) · [GitHub Releases](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases) · [AI 批量剪辑工作流教程](https://link2.cn/t/video-editing-workflow)
+**版本 V0.5** · [下载 V0.5 ZIP](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases/download/V0.5/lingtu-quickcut-V0.5.zip) · [GitHub Releases](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases) · [AI 批量剪辑工作流教程](https://link2.cn/t/video-editing-workflow)
 
 把原片交给 Codex，批量剪口播、录屏或短视频。也可以给一条参考片，让 Codex 用你的素材还原它的开场、镜头节奏和字幕风格。剪好后在任务面板逐条打开工程，确认当前版本后再导出。
 
@@ -9,13 +9,13 @@
 ## 快速开始
 
 1. **准备运行环境。** 安装 Node.js 22.13 或更新版本、npm 和 FFmpeg（含 FFprobe）。macOS 可以用 `brew install ffmpeg`。首次启动 Studio 需要联网下载 Chromium。 [FFmpeg 下载](https://ffmpeg.org/download.html)
-2. **打开项目并安装依赖。** 解压 `lingtu-quickcut-V0.4.zip` 后，用 Codex 打开 `lingtu-quickcut-V0.4` 文件夹，在该目录运行下方命令。也可以克隆本仓库，在项目根目录运行同一条命令。
+2. **打开项目并安装依赖。** 解压 `lingtu-quickcut-V0.5.zip` 后，用 Codex 打开 `lingtu-quickcut-V0.5` 文件夹，在该目录运行下方命令。也可以克隆本仓库，在项目根目录运行同一条命令。
 
    ```sh
    npm --prefix web ci
    ```
 
-   macOS 上如果 `unzip` 提示中文文件名乱码或 `Illegal byte sequence`，可在 ZIP 所在目录运行 `ditto -x -k lingtu-quickcut-V0.4.zip .`。
+   macOS 上如果 `unzip` 提示中文文件名乱码或 `Illegal byte sequence`，可在 ZIP 所在目录运行 `ditto -x -k lingtu-quickcut-V0.5.zip .`。
 
 3. **把素材发给 Codex。** 可以直接说「参考这条样片的开场和镜头节奏，用我上传的素材剪一条，先给我预览工程。」批量剪辑时，一起说明每组素材对应哪条视频。
 4. **打开任务面板。** 在项目根目录运行下方命令，再打开浏览器。 [本地任务面板](http://127.0.0.1:4318)
@@ -26,11 +26,31 @@
 
 5. **预览并导出。** 在「剪辑任务」打开工程，在 Studio 检查剪点、字幕和声音。确认当前版本并准备好「发布方案」后，在任务面板点「导出」。面板显示进度，校验成片后归档 MP4 和 SRT，可在「成品库」播放和切换。
 
-## V0.4 更新
+## V0.5 更新
 
-- 同事想复用你调好的带货视频样式时，在「剪辑模板」将鼠标移到卡片右上角，点击「导出模板包」。把 `.quickcut` 文件发给对方，对方点击「导入模板包」即可安装。文件传递不需要登录。
-- 点击卡片即可展开预览。版本号和更新时间显示在卡片底部。支持查看云端更新提示、确认更新和备份旧版，检测到本地修改会停止覆盖。云端推送、链接安装和版本检查需要灵途创作模板服务开放。
-- 升级到 OpenFilm 0.5.7。升级时先退出旧面板，将新版解压到新目录并安装依赖。备份并迁移自己的模板子目录和交付资料，保留新版共用脚本。不要覆盖旧项目。
+- 产品库可按品牌或产品名查找参考图、查看来源和使用限制，也能旋转查看产品轮廓。初次使用请先安装下方的可选依赖。
+- 在工作台右上角选择新任务使用的 720P 视频模型和算力档位。公开版用固定编号标识模型，点击说明查看支持的输入、画幅和时长。需要已授权的灵途 CLI。切换后已有任务保留原选择，纯剪辑无需配置。
+- 批量勾选成片后可复制清单，交给 Codex 匹配封面和发布文案。默认只在本地预览，确认目标并明确要求提交后才上传。
+- 升级到 OpenFilm 0.5.8。新增时间线检查、成片逐帧检查和响度测量，便于按时间点复核异常画面。可运行 `npm --prefix web run review -- 工程目录` 检查工程。
+
+升级前退出旧面板并备份项目。将新版解压到新目录，按快速开始安装依赖，再迁移自己的模板子目录、产品素材和交付目录。保留新版共用脚本。
+
+## 产品库
+
+在[产品库](http://127.0.0.1:4318/products)按产品目录名或中英文品牌名搜索。实体和虚拟产品同时存在时可按类型筛选。实体产品可旋转、缩放和全屏查看[产品模型](docs/产品模型.md)，虚拟产品优先展示界面截图。模型管理可复制建模指令，预览不会发起生成。
+
+在产品说明下方查看参考图，点开后可查看用途、使用限制和来源原图。用左右方向键切换参考图。产品资料保存在项目根目录的 `产品素材/<产品名>/`，每个产品使用 `AI参考图/素材索引.json` 和 `产品素材清单.md`。更新本地资料后刷新页面。macOS 上确认移除参考图后，快剪会将图片移到废纸篓，并更新索引、清单和选图预览。
+
+在快剪项目里告诉 Codex「用商家分享码把产品加入产品库」，或附上实拍素材说「整理这款产品，补到已有图库」。[产品入库技能](.agents/skills/quickcut-product-intake/SKILL.md)会按本地目录和索引判断首次建库或补图。商家分享图初始用途为资料核对，选作镜头参考前再核对内容。
+
+首次在新环境使用产品库时，在项目根目录用 Python 3.9 或更新版本安装依赖。
+
+```sh
+python3 -m venv .workflow/product-env
+.workflow/product-env/bin/python -m pip install -r web/scripts/product-requirements.txt
+```
+
+Windows 上创建环境时使用 `py -3`，安装依赖时使用 `.workflow/product-env/Scripts/python.exe`。
 
 ## 素材和成片在哪里
 

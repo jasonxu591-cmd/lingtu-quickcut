@@ -75,8 +75,8 @@ cli(async () => {
   const projects = new Set(folder === undefined ? [] : [folder, ...args].map(projectFolder));
   requireMediaTools();
   // Reuse OpenFilm's Studio startup and local sign-in flow.
-  const { ensureStudio } = await import('openfilm/plugin-command');
-  const studio = await ensureStudio(console.error);
+  const { quickcutStudio } = await import('./quickcut-studio.mjs');
+  const studio = await quickcutStudio();
   const { opener } = await import('openfilm/server');
   const projectsUrl = new URL('/api/projects', studio.origin);
   const headers = { 'content-type': 'application/json', 'x-studio-key': studio.key };

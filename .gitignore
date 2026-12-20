@@ -27,3 +27,7 @@ output/
 
 # Local backups created by the Lingtu CLI
 /.agents/.lingtu-skill-backups/
+
+/产品素材/
+__pycache__/
+*.pyc

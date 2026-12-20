@@ -1,6 +1,6 @@
 # 灵途快剪进阶指南
 
-以下命令从项目根目录执行。按锁文件安装的 OpenFilm 版本为 0.5.7。可运行 `ffmpeg -version` 和 `ffprobe -version` 检查媒体工具是否可用。浏览器预览代理需要支持 `-enc_time_base demux` 的 FFmpeg。 [快速开始](../README.md#快速开始)
+以下命令从项目根目录执行。按锁文件安装的 OpenFilm 版本为 0.5.8。可运行 `ffmpeg -version` 和 `ffprobe -version` 检查媒体工具是否可用。浏览器预览代理需要支持 `-enc_time_base demux` 的 FFmpeg。 [快速开始](../README.md#快速开始)
 
 ## 构建启动器
 

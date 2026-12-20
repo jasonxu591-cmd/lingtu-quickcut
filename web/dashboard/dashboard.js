@@ -1,3 +1,6 @@
+import { setupVideoModel } from './components/video-model.js';
+import { publicationCopyText } from './publication-copy.js';
+import { createProductLibrary } from './product-library.js';
 import { createDropdown } from './components/dropdown.js';
 import { refreshAuthorizations } from './components/cli-status.js';
 import { confirmAction } from './components/confirm-dialog.js';
@@ -21,6 +24,7 @@ const filterLabels = {
 const views = Array.from(document.querySelectorAll('.top a[data-view]'));
 const brandLink = document.querySelector('.top .brand');
 const authorizationView = document.querySelector('#authorization-view');
+const products = createProductLibrary({ element, appendActionIcon, showToast });
 const templateView = document.querySelector('#template-view');
 const templateList = document.querySelector('#templates');
 const templateStatus = document.querySelector('#template-status');
@@ -32,7 +36,8 @@ const filters = document.querySelector('#filters');
 const deliverySummary = document.querySelector('#delivery-summary');
 const archiveDateFilter = document.querySelector('#archive-date-filter');
 const batchActions = document.querySelector('#archive-batch');
-const batchToggle = document.querySelector('#archive-batch-toggle');
+const batchCount = document.querySelector('#archive-batch-count');
+const batchCancel = document.querySelector('#archive-batch-cancel');
 const batchCopy = document.querySelector('#archive-batch-copy');
 const batchSelectAll = document.querySelector('#archive-batch-select-all');
 const batchRemove = document.querySelector('#archive-batch-remove');
@@ -40,7 +45,6 @@ const search = document.querySelector('#search');
 const projectList = document.querySelector('#projects');
 const toast = document.querySelector('#toast');
 const empty = document.querySelector('#empty');
-const refreshButton = document.querySelector('#refresh');
 const publicationPreview = document.querySelector('#publication-preview');
 const publicationPreviewTitle = document.querySelector('#publication-preview-title');
 const publicationLayout = document.querySelector('#publication-layout');
@@ -82,19 +86,20 @@ const submittingExports = new Map();
 const managing = new Set();
 const deletingTemplates = new Set();
 const archiveControls = {
-  edit: { date: '', selected: new Set(), selecting: false, removing: false },
-  delivery: { date: '', selected: new Set(), selecting: false, removing: false },
+  edit: { date: '', selected: new Set(), removing: false },
+  delivery: { date: '', selected: new Set(), removing: false },
 };
 let projects = [];
 let listedDates;
 let previewSelection;
 let noteSelection;
-let view = 'edit';
-let refreshing = false;
+let view = 'templates';
 let refreshingTemplates;
 let connected = false;
 let projectEvents;
 let toastTimeout;
+
+setupVideoModel(showToast);
 
 function showToast(message) {
   clearTimeout(toastTimeout);
@@ -116,8 +121,7 @@ templatePreview.addEventListener('click', event => {
 
 function showViewFromLocation() {
   const path = location.pathname.replace(/\/$/, '');
-  const current = views.find(link => link.pathname === path)
-    ?? views.find(link => link.dataset.view === 'edit');
+  const current = views.find(link => link.pathname === path) ?? views.find(link => link.dataset.view === 'templates');
   if (current.dataset.view !== view) {
     archiveDateFilter.querySelector(':popover-open')?.hidePopover();
     if (templatePreview.open) templatePreview.close();
@@ -130,21 +134,20 @@ function showViewFromLocation() {
   const isTemplateView = view === 'templates';
   const isAuthorizationView = view === 'authorizations';
   templateView.hidden = !isTemplateView;
-  archiveView.hidden = isTemplateView || isAuthorizationView;
+  products.setVisible(view === 'products');
+  archiveView.hidden = isTemplateView || isAuthorizationView || view === 'products';
   authorizationView.hidden = !isAuthorizationView;
-  refreshButton.hidden = isAuthorizationView;
   document.title = `灵途快剪 · ${current.dataset.title ?? current.textContent}`;
   for (const link of views) {
     if (link === current) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  updateRefreshButton();
   if (archiveView.hidden) {
     projectEvents?.close();
     projectEvents = undefined;
     projectList.querySelector('[popover]:popover-open')?.hidePopover();
     if (isAuthorizationView) void refreshAuthorizations();
-    else void refreshTemplates();
+    else if (isTemplateView) void refreshTemplates();
     return;
   }
   archiveView.setAttribute('aria-label', current.textContent);
@@ -366,16 +369,10 @@ async function deleteTemplate(template, button, card) {
   }
 }
 
-function updateRefreshButton() {
-  refreshButton.disabled = view === 'templates' ? Boolean(refreshingTemplates) : refreshing;
-}
-
 function refreshTemplates() {
   refreshingTemplates ??= loadTemplates().finally(() => {
     refreshingTemplates = undefined;
-    updateRefreshButton();
   });
-  updateRefreshButton();
   return refreshingTemplates;
 }
 
@@ -427,7 +424,7 @@ async function loadTemplates() {
     templateList.replaceChildren(...templates.map(templateCard));
     void checkUpdates();
     templateStatus.hidden = templates.length > 0;
-    templateStatus.textContent = '暂无剪辑模板，点击「导入模板包」安装可信的 .quickcut 文件。';
+    templateStatus.textContent = '暂无剪辑模板';
   } catch {
     templateStatus.textContent = '无法读取模板库，请刷新重试';
     templateStatus.hidden = false;
@@ -540,35 +537,6 @@ function publicationParagraphs(text, title) {
     });
     return paragraph;
   }).filter(Boolean);
-}
-
-function publicationCopyText(text) {
-  const fenced = text.trim().match(/^```(?:text|plaintext)?[ \t]*\n([\s\S]*?)\n```[ \t]*$/);
-  if (fenced) return { copy: fenced[1] };
-
-  const lines = text.trim().replace(/\n[ \t]*---[ \t]*$/, '').trimEnd().split('\n');
-  const field = /^(?:#{3,6} +|[-*] +)?(?:\*\*)?(发布标题|标题|发布正文|正文文案|正文|发布标签|话题标签|标签)(?:[（(][^）)]+[）)])?(?:\*\*)?(?:[（(][^）)]+[）)])?(?:[：:]\s*|[ \t　]+|$)(.*)$/;
-  const titleIndex = lines.findIndex(line => ['标题', '发布标题'].includes(line.match(field)?.[1]));
-  const bodyIndex = lines.findIndex((line, index) => index > titleIndex && ['正文', '正文文案', '发布正文'].includes(line.match(field)?.[1]));
-  const tagIndex = lines.findIndex((line, index) => index > bodyIndex && ['标签', '话题标签', '发布标签'].includes(line.match(field)?.[1]));
-  const tagsOnLastLine = /^#[^\s#]+(?:\s+#[^\s#]+)*$/;
-  if (titleIndex < 0 || bodyIndex < 0) {
-    if (!lines[1]?.trim() && lines.length >= 4 && tagsOnLastLine.test(lines.at(-1))) {
-      return { copy: `${lines[0]}\n\n${lines.slice(2, -1).join('\n').trim()}\n${lines.at(-1)}` };
-    }
-    return null;
-  }
-
-  // Older plans use bold labels, Markdown subheadings, or indented list fields.
-  const tagsStart = tagIndex < 0 ? lines.length - 1 : tagIndex;
-  const fieldText = (start, end) => [
-    lines[start].match(field)[2], ...lines.slice(start + 1, end),
-  ].map(line => line.trimStart()).join('\n').trim();
-  const title = fieldText(titleIndex, bodyIndex).replace(/^`([^`]+)`$/, '$1');
-  const body = fieldText(bodyIndex, tagsStart);
-  const tags = (tagIndex < 0 ? lines[tagsStart] : fieldText(tagsStart, lines.length)).replaceAll('`', '').trim();
-  if (!title || title.includes('\n') || !body || !tagsOnLastLine.test(tags)) return null;
-  return { copy: `${title}\n\n${body}\n${tags}`, before: lines.slice(0, titleIndex).join('\n') };
 }
 
 function publicationPlanBlocks(text, title) {
@@ -749,8 +717,10 @@ function render() {
   const focused = document.activeElement;
   const cards = visible.map(delivery ? deliveryCard : editCard);
   projectList.replaceChildren(...cards);
-  batchCopy.onclick = delivery ? null : () =>
-    copyTaskLocations(visible.filter(entry => selected.has(selectionKey(entry))));
+  batchCopy.onclick = () => {
+    const entries = visible.filter(entry => selected.has(selectionKey(entry)));
+    return delivery ? copyDeliverySelection(entries) : copyTaskLocations(entries);
+  };
   updateBatchControls();
   if (focused?.dataset.project) {
     Array.from(projectList.querySelectorAll('[data-project]'))
@@ -837,12 +807,11 @@ function editCard(entry) {
   const covers = version?.covers ?? [];
   showThumbnail(thumbnail, project, { version: version?.id, covers });
   card.append(thumbnail, details);
-  if (archiveControls.edit.selecting) {
-    const label = element('label', '', 'project-select');
-    label.append(selectionCheckbox(entry, archiveControls.edit));
-    card.append(label);
-    return card;
-  }
+  const controls = archiveControls.edit;
+  const selection = element('label', '', controls.selected.size ? 'project-select' : 'archive-select-trigger');
+  selection.append(selectionCheckbox(entry, controls));
+  card.append(selection);
+  if (controls.selected.size) return card;
   if (version) {
     const label = opening.get(project.id) === version.id ? '正在打开' : '预览';
     const open = actionButton(project, 'open', '', false, () => openProject(project, version.id, title));
@@ -914,16 +883,27 @@ async function exportTask({ project, version }) {
   }
 }
 
+async function copyDeliverySelection(entries) {
+  const videos = entries.map(({ project, file }) => ({
+    project: project.id, file, revision: project.delivery.fileTimes[file],
+  }));
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(videos, null, 2));
+    showToast(`已复制 ${videos.length} 条成片定位`);
+  } catch {
+    showToast('复制失败，请检查浏览器的剪贴板权限后重试');
+  }
+}
+
 async function copyTaskLocations(entries) {
   const locations = entries.map(({ project, version, title }) => {
     const folder = version ? `工程目录：${version.path}` : `归档目录：${project.archivePath}`;
     return `剪辑任务：${title}\n${folder}`;
   });
   const count = locations.length;
-  if (count > 1) locations.unshift(`请按下面的修改要求一起调整这 ${count} 条剪辑任务。`);
   try {
-    await navigator.clipboard.writeText([...locations, '修改要求：'].join('\n\n'));
-    showToast(count > 1 ? `已复制 ${count} 条任务的定位，可粘贴给 Codex` : '已复制任务定位，可粘贴给 Codex');
+    await navigator.clipboard.writeText(locations.join('\n\n'));
+    showToast(count > 1 ? `已复制 ${count} 条任务定位` : '已复制任务定位');
   } catch {
     showToast('复制失败，请检查浏览器的剪贴板权限后重试');
   }
@@ -933,7 +913,7 @@ function editTaskActions(project, version, title) {
   const root = element('div', '', 'project-more');
   const copy = actionButton(project, 'copy-location', '', false, () => copyTaskLocations([{ project, version, title }]));
   copy.className = 'project-card-action';
-  copy.title = '复制任务定位给 Codex';
+  copy.title = '复制任务定位';
   copy.setAttribute('aria-label', `复制「${title}」的任务定位`);
   if (version) copy.dataset.version = version.id;
   appendActionIcon(copy, 'M8 8h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2ZM3 16a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v2');
@@ -1004,8 +984,10 @@ function selectionCheckbox(entry, controls) {
   checkbox.checked = controls.selected.has(key);
   checkbox.disabled = controls.removing || !canManageProject(project);
   checkbox.addEventListener('change', () => {
+    const wasSelecting = controls.selected.size > 0;
     if (checkbox.checked) controls.selected.add(key);
     else controls.selected.delete(key);
+    if (wasSelecting !== (controls.selected.size > 0)) return render();
     for (const item of projectList.querySelectorAll('.archive-checkbox')) {
       if (item.dataset.selectionKey === key) item.checked = checkbox.checked;
     }
@@ -1018,13 +1000,14 @@ function deliveryCard(entry) {
   const { project, file, title } = entry;
   const card = element('li', '', 'delivery-card');
   const cover = element('div', '', 'delivery-cover');
-  if (archiveControls.delivery.selecting) {
-    const label = element('label', '', 'delivery-select');
+  const controls = archiveControls.delivery;
+  const label = element('label', '', 'delivery-select');
+  if (controls.selected.size) {
     const thumbnail = element('div', '', 'project-thumbnail');
     showThumbnail(thumbnail, project, { file });
-    label.append(thumbnail, selectionCheckbox(entry, archiveControls.delivery));
-    cover.append(label);
+    label.append(thumbnail);
   } else {
+    label.classList.add('archive-select-trigger');
     const thumbnail = element('button', '', 'project-thumbnail play-delivery');
     thumbnail.type = 'button';
     thumbnail.setAttribute('aria-label', `预览成片 · ${title}`);
@@ -1046,6 +1029,8 @@ function deliveryCard(entry) {
     );
     cover.append(thumbnail, actions);
   }
+  label.append(selectionCheckbox(entry, controls));
+  cover.append(label);
   const note = project.delivery.notes?.[file];
   if (note) cover.append(element('span', note, 'delivery-note-tag'));
   const date = element('time', project.date?.replaceAll('-', '.') ?? '', 'delivery-date');
@@ -1274,40 +1259,36 @@ function selectableCheckboxes() {
 }
 
 function updateBatchControls() {
-  const { selected, selecting, removing } = archiveControls[view];
+  const { selected, removing } = archiveControls[view];
   const delivery = view === 'delivery';
   const count = selected.size;
   const selectable = selectableCheckboxes();
   const allSelected = selectable.length > 0 && selectable.every(checkbox => checkbox.checked);
-  batchActions.hidden = !selecting;
-  batchToggle.textContent = selecting ? '取消选择' : '批量选择';
-  batchToggle.setAttribute('aria-expanded', String(selecting));
-  batchToggle.disabled = removing;
-  batchCopy.hidden = delivery;
+  batchActions.hidden = !count;
+  batchCount.textContent = count ? `已选 ${count} ${delivery ? '条' : '个项目'}` : '';
+  batchCancel.disabled = removing;
   batchCopy.disabled = removing || !count;
   batchSelectAll.disabled = removing || !selectable.length;
   batchSelectAll.textContent = allSelected ? '取消全选' : '全选';
   batchRemove.disabled = removing || !count ||
     projectList.querySelector('.archive-checkbox:checked:disabled') !== null;
-  const action = delivery ? '移除' : '删除';
-  batchRemove.textContent = removing ? `正在${action}…` : `${action}所选${count ? `（${count}）` : ''}`;
+  batchRemove.textContent = removing ? '正在删除…' : delivery ? '移到废纸篓' : '删除所选';
 }
 
-batchToggle.addEventListener('click', () => {
-  const controls = archiveControls[view];
-  controls.selecting = !controls.selecting;
-  controls.selected.clear();
+function clearArchiveSelection() {
+  const first = projectList.querySelector('.archive-checkbox:checked');
+  archiveControls[view].selected.clear();
+  first?.focus({ preventScroll: true });
   render();
-});
+}
+
+batchCancel.addEventListener('click', clearArchiveSelection);
 
 batchSelectAll.addEventListener('click', () => {
   const { selected } = archiveControls[view];
   const selectable = selectableCheckboxes();
-  if (selectable.every(checkbox => checkbox.checked)) {
-    selected.clear();
-  } else {
-    for (const { dataset } of selectable) selected.add(dataset.selectionKey);
-  }
+  if (selectable.every(checkbox => checkbox.checked)) return clearArchiveSelection();
+  for (const { dataset } of selectable) selected.add(dataset.selectionKey);
   render();
 });
 
@@ -1321,10 +1302,10 @@ batchRemove.addEventListener('click', async () => {
   const targets = entries.filter(entry => controls.selected.has(selectionKey(entry)));
   if (controls.removing || !targets.length || targets.some(({ project }) => !canManageProject(project))) return;
   const confirmed = await confirmAction({
-    title: delivery ? '批量移除成片' : '批量删除任务',
+    title: delivery ? '批量删除成片' : '批量删除任务',
     message: delivery ? `所选 ${targets.length} 条成片的视频文件将移到废纸篓。`
       : `将从列表删除 ${targets.length} 个项目的剪辑任务，包括同一项目下的全部视频任务。原素材、剪辑工程和成片会保留。`,
-    confirmLabel: delivery ? '确认移除' : '确认删除',
+    confirmLabel: '确认删除',
   });
   if (!confirmed) return;
   if (targets.some(({ project }) => {
@@ -1354,15 +1335,13 @@ batchRemove.addEventListener('click', async () => {
   const removed = targets.length - failed.length;
   if (failed.length) {
     const first = failed[0];
-    const action = delivery ? '移除' : '删除';
     const unit = delivery ? '条成片' : '个项目的剪辑任务';
-    showToast(`已${action} ${removed} ${unit}，${failed.length} 个未${action}。${first.title}：${first.message}`);
+    showToast(`已删除 ${removed} ${unit}，${failed.length} 个未删除。${first.title}：${first.message}`);
   } else {
-    controls.selecting = false;
     showToast(delivery ? `已将 ${removed} 条成片移到废纸篓` : `已删除 ${removed} 个项目的剪辑任务`);
   }
   render();
-  if (view === startView) (failed.length && !batchRemove.disabled ? batchRemove : batchToggle).focus();
+  if (view === startView) (failed.length && !batchRemove.disabled ? batchRemove : search).focus();
 });
 
 async function deleteEditTask(project) {
@@ -1483,24 +1462,6 @@ function connectProjectEvents() {
   };
 }
 
-async function refresh() {
-  if (refreshing) return;
-  refreshing = true;
-  updateRefreshButton();
-  try {
-    const response = await fetch('/api/projects?refresh=1');
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error);
-    if (!archiveView.hidden && projectEvents?.readyState !== EventSource.OPEN) updateProjects(data);
-  } catch (error) {
-    showToast(error.message);
-  } finally {
-    refreshing = false;
-    updateRefreshButton();
-  }
-}
-
 search.addEventListener('input', render);
-refreshButton.addEventListener('click', () => view === 'templates' ? refreshTemplates() : refresh());
 window.addEventListener('popstate', showViewFromLocation);
 showViewFromLocation();

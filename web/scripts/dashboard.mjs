@@ -1,3 +1,4 @@
+import { availableVideos, publicModel } from './video-model.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
@@ -5,7 +6,7 @@ import { createServer } from 'node:http';
 import { dirname, join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { requireMediaTools } from './common.mjs';
-import { archivedEditNotes, archivedProject, archivedPublicationPlan, deleteEditTask, deliveryVideo, invalidateProject, openableProject, projectExportTarget, projectIsBusy, sectionDirectory, setDeliveryNote, watchProjectArchive, webRoot } from './project-status.mjs';
+import { archivedEditNotes, archivedProject, archivedPublicationPlan, deleteEditTask, deliveryVideo, invalidateProject, openableProject, projectExportTarget, projectIsBusy, saveVideoPreference, sectionDirectory, setDeliveryNote, videoPreference, watchProjectArchive, webRoot } from './project-status.mjs';
 import { projectThumbnail } from './project-thumbnail.mjs';
 import { projectCovers } from './project-covers.mjs';
 import { readCliAuthorizations, readCliStatus } from './cli-status.mjs';
@@ -20,10 +21,16 @@ const projectRoot = await realpath(resolve(webRoot, '..'));
 const launcherProject = createHash('sha256')
   .update(process.platform === 'win32' ? projectRoot.replaceAll('\\', '/').toLowerCase() : projectRoot)
   .digest('hex');
-const pagePaths = new Set(['/', '/templates', '/tasks', '/delivery', '/authorizations']);
+const pagePaths = new Set(['/', '/templates', '/tasks', '/delivery', '/products', '/authorizations']);
 const assets = new Map([
+  ['/components/video-model.js', ['components/video-model.js', 'text/javascript; charset=utf-8']],
+  ['/components/video-model.css', ['components/video-model.css', 'text/css; charset=utf-8']],
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/dashboard.css', ['dashboard.css', 'text/css; charset=utf-8']],
+  ['/product-model.js', ['product-model.js', 'text/javascript; charset=utf-8']],
+  ['/product-library.js', ['product-library.js', 'text/javascript; charset=utf-8']],
+  ['/product-library.css', ['product-library.css', 'text/css; charset=utf-8']],
+  ['/publication-copy.js', ['publication-copy.js', 'text/javascript; charset=utf-8']],
   ['/dashboard.js', ['dashboard.js', 'text/javascript; charset=utf-8']],
   ['/components/dropdown.js', ['components/dropdown.js', 'text/javascript; charset=utf-8']],
   ['/components/dropdown.css', ['components/dropdown.css', 'text/css; charset=utf-8']],
@@ -107,6 +114,39 @@ function moveToTrash(directory) {
   return run('/usr/bin/osascript', ['-l', 'JavaScript', '-e', trashScript, directory], { timeout: 30_000 });
 }
 
+let removingProductImage = false;
+
+async function productLibrary(req, res, origin, url) {
+  const action = url.pathname.split('/')[3] ?? 'list';
+  const removing = action === 'trash';
+  if (removing) {
+    if (req.method !== 'POST' || req.headers.origin !== origin) return send(res, 403, { error: '请从产品库操作' });
+    if (process.platform !== 'darwin') return send(res, 400, { error: '当前系统不支持移到废纸篓' });
+    if (removingProductImage) return send(res, 409, { error: '正在移除参考图，请稍后再试' });
+    removingProductImage = true;
+  } else if (req.method !== 'GET') return send(res, 405, { error: '请求方式不支持' });
+
+  try {
+    const python = join(projectRoot, '.workflow/product-env', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+    const params = Object.fromEntries(url.searchParams);
+    const { stdout } = await run(python, ['-B', join(webRoot, 'scripts/product_library.py'), action,
+      JSON.stringify(params), ...(removing ? [trashScript] : [])], { cwd: projectRoot, maxBuffer: 16 * 1024 * 1024 });
+    const result = JSON.parse(stdout);
+    if (result.status) return send(res, result.status, { error: result.error ?? '素材图片暂时无法找到' });
+    if (action === 'image') {
+      const body = await readFile(result.path);
+      res.writeHead(200, { 'Content-Type': result.type, 'Cache-Control': 'private, no-cache' });
+      return res.end(body);
+    }
+    return send(res, 200, result);
+  } catch (error) {
+    return send(res, 503, { error: error.code === 'ENOENT' ? '请先安装产品库运行环境' :
+      removing ? '暂时无法移到废纸篓，请刷新后重试' : '产品素材暂时无法读取' });
+  } finally {
+    if (removing) removingProductImage = false;
+  }
+}
+
 async function trashTemplate(req, res, origin, id) {
   if (req.headers.origin !== origin) return send(res, 403, { error: '请从模板库删除模板' });
   const templates = readTemplates();
@@ -172,6 +212,9 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': type });
       return res.end(body);
     }
+    if (['/api/product-library', '/api/product-library/model', '/api/product-library/image', '/api/product-library/trash'].includes(url.pathname)) {
+      return await productLibrary(req, res, origin, url);
+    }
     if (req.method === 'GET' && url.pathname === '/api/projects/events') {
       return streamProjects(res);
     }
@@ -182,6 +225,22 @@ const server = createServer(async (req, res) => {
     const deliveryNote = url.pathname.match(/^\/api\/projects\/([^/]+)\/delivery\/note$/);
     if (req.method === 'PUT' && deliveryNote) {
       return await saveDeliveryNote(req, res, origin, decodeURIComponent(deliveryNote[1]), url.searchParams.get('file'));
+    }
+    if (url.pathname === '/api/video-model' && ['GET', 'PUT'].includes(req.method)) {
+      const saving = req.method === 'PUT';
+      if (saving && req.headers.origin !== origin) return send(res, 403, { error: '请从工作台切换模型' });
+      const catalog = await availableVideos().catch(() => null);
+      if (!catalog) return send(res, 503, { error: '无法读取视频模型，请检查 CLI 版本和授权' });
+      let selected = videoPreference();
+      if (saving) {
+        const option = catalog.find(({ info }) => info.id === url.searchParams.get('id'));
+        if (!option) return send(res, 400, { error: '该模型暂不支持 720P，请刷新目录' });
+        selected = saveVideoPreference(option.spec);
+      } else if (!selected) {
+        const first = catalog.find(({ info }) => info.tier === 'economy' && info.unit === '秒');
+        if (first) selected = saveVideoPreference(first.spec, true);
+      }
+      return send(res, 200, { current: selected && publicModel(selected), options: catalog.map(option => option.info) });
     }
     if (req.method === 'GET' && req.url === '/api/cli-status') {
       return send(res, 200, await readCliStatus());

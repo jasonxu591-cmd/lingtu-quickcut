@@ -162,3 +162,8 @@ export function readCliAuthorizations() {
   pendingAuthorizations ??= checkAuthorizations().finally(() => { pendingAuthorizations = undefined; });
   return pendingAuthorizations;
 }
+
+export async function readVideoCatalog() {
+  const { cli } = await checkedCli();
+  if (cli) return (await cliData(cli, ['inspiration', 'videos', 'models']))?.videos;
+}

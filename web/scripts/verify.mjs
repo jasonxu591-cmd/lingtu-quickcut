@@ -1,3 +1,4 @@
+import { reviewFilm } from './edit-review.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,15 +19,16 @@ export function verifyVideo(file, { width, height, duration }) {
   return {checkedAt:new Date().toISOString(),file,width:video.width,height:video.height,fps:video.avg_frame_rate,duration:Number(info.format.duration),videoCodec:video.codec_name,audioCodec:audio.codec_name,fullDecode:'passed',note:'技术检查，不代替完整动态审看与听音'};
 }
 
-function verify(folder) {
+async function verify(folder) {
   const file = join(folder, `${basename(folder)}.mp4`);
   const manifest = JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8'));
   const report = verifyVideo(file, manifest);
+  report.review = await reviewFilm(file, report.fps);
   writeFileSync(join(folder,'verification.json'),JSON.stringify(report,null,2));
   console.log(JSON.stringify(report,null,2));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) cli(() => {
   const folder = resolve(root, process.argv[2] ?? 'web/output/demo');
-  trackProject(folder, '校验成片', () => verify(folder), { activeState: 'exporting', persist: false });
+  return trackProject(folder, '校验成片', () => verify(folder), { activeState: 'exporting', persist: false });
 });

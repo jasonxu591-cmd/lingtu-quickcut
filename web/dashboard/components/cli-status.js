@@ -19,10 +19,10 @@ const labels = {
 };
 const products = {
   create: '灵途创作',
+  paijian: '灵途拍剪',
   lingtuai: '灵途 AI',
   audio: '声音大师',
   link2: '灵途 AI 导航',
-  paijian: '灵途拍剪',
 };
 const authorizationLabels = {
   authorized: '已授权',
@@ -43,15 +43,6 @@ function showStatus({ state, nickname, workspace, accountId }) {
   label.className = 'cli-status-label';
   label.textContent = nickname || workspace || account || labels[state];
   details.replaceChildren(label);
-  if (nickname && workspace) {
-    const separator = document.createElement('span');
-    separator.setAttribute('aria-hidden', 'true');
-    separator.textContent = '·';
-    const name = document.createElement('span');
-    name.className = 'cli-status-workspace';
-    name.textContent = workspace;
-    details.append(separator, name);
-  }
   link.dataset.state = state;
   const description = [labels[state], nickname, workspace && `工作区 ${workspace}`, account].filter(Boolean);
   link.title = ['灵途 CLI 授权信息', ...description].join(' · ');

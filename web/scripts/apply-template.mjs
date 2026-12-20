@@ -1,3 +1,4 @@
+import { reviewProject } from './edit-review.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { root, run, cli } from './common.mjs';
@@ -33,5 +34,6 @@ cli(() => {
   trackProject(output, `应用${t.name}模板`, () => {
     run(process.execPath, [entry, resolve(root, source), output]);
     recordTemplate(output, t);
+    reviewProject(output);
   });
 });
