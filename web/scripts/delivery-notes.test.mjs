@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -12,7 +12,7 @@ const id = '20261219_口播';
 const other = '20261219_同名视频';
 
 function workspace(t, parent) {
-  const root = mkdtempSync(join(parent, 'quickcut-notes-'));
+  const root = realpathSync(mkdtempSync(join(parent, 'quickcut-notes-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, 'web/scripts'), { recursive: true });
   for (const name of ['project-status', 'project-covers', 'edit-review', 'common']) {
