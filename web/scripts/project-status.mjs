@@ -1,6 +1,6 @@
 import { reviewProject } from './edit-review.mjs';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, watch, watchFile } from 'node:fs';
+import { appendFileSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, watch, watchFile, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,8 @@ const { clipSpan, readFilmFile } = await import(new URL(
 export const webRoot = fileURLToPath(new URL('../', import.meta.url));
 const workflowRoot = resolve(webRoot, '..');
 export const archive = resolve(workflowRoot, process.env.WORKFLOW_ARCHIVE ?? '交付目录');
+// The index travels with the workflow. Keep separately configured archives isolated.
+const archiveKey = archive === join(workflowRoot, '交付目录') ? './交付目录' : archive;
 const editFolder = '02-剪辑工程';
 const editNotesName = '剪辑记录.md';
 const deliveryFolder = '03-交付';
@@ -92,6 +94,13 @@ function projectIndex() {
         PRIMARY KEY (archive, id, file)
       ) STRICT;
     `);
+    if (archiveKey !== archive) {
+      writeTransaction({ db }, () => {
+        for (const table of ['projects', 'task_records', 'task_migrations', 'delivery_notes']) {
+          db.prepare(`UPDATE OR IGNORE ${table} SET archive = ? WHERE archive = ?`).run(archiveKey, archive);
+        }
+      });
+    }
   } catch (error) {
     db.close();
     throw error;
@@ -139,8 +148,8 @@ function writeTransaction(store, action) {
 }
 
 function writeTask(store, id, kind, { state, stage = '', time = Date.now(), pid = null }) {
-  store.writeTask.run(archive, id, kind, state, stage, time, pid);
-  if (kind === 'status') store.removeTask.run(archive, id, 'initial-status');
+  store.writeTask.run(archiveKey, id, kind, state, stage, time, pid);
+  if (kind === 'status') store.removeTask.run(archiveKey, id, 'initial-status');
 }
 
 function taskProjectId(project) {
@@ -150,7 +159,7 @@ function taskProjectId(project) {
 }
 
 function importLegacyTask(store, project, taskId) {
-  if (store.taskMigrated.get(archive, taskId)) return [];
+  if (store.taskMigrated.get(archiveKey, taskId)) return [];
   const folder = join(project, '.workflow');
   const running = [];
   for (const entry of entries(folder)) {
@@ -177,8 +186,67 @@ function importLegacyTask(store, project, taskId) {
     if (kind.startsWith('operation-') && isRunning(record.pid)) running.push(record);
     else writeTask(store, taskId, kind, record);
   }
-  if (!running.length && taskProjectId(project) === taskId) store.finishMigration.run(archive, taskId);
+  if (!running.length && taskProjectId(project) === taskId) store.finishMigration.run(archiveKey, taskId);
   return running;
+}
+
+// Only durable decisions travel with a project. Process IDs and derived initial
+// states belong to the local index and must not be replayed after a copy.
+function syncTaskState(store, project, id, action) {
+  const path = join(project, '.quickcut-task.json');
+  let saved = [];
+  let videoModel;
+  let projectId;
+  try {
+    const info = lstatSync(path, { throwIfNoEntry: false });
+    if (info) {
+      if (!info.isFile()) throw new Error('任务记录文件异常');
+      const data = JSON.parse(readFileSync(path, 'utf8'));
+      if (data?.version !== 1 || !Array.isArray(data.records) || !data.records.every(row =>
+        (row?.kind === 'deleted' ? row.state === 'deleted' :
+          row?.kind === 'status' && ['queued', 'editing', 'paused', 'ready', 'review', 'exported', 'interrupted'].includes(row.state))
+        && typeof row.stage === 'string' && Number.isFinite(row.time))) {
+        throw new Error('任务记录格式异常');
+      }
+      saved = data.records;
+      if (typeof data.projectId === 'string' && /^[a-f0-9-]{36}$/.test(data.projectId)) projectId = data.projectId;
+      videoModel = data.videoModel;
+      if (videoModel !== undefined && videoModel !== null &&
+          (typeof videoModel.model !== 'string' || !videoModel.model.trim() ||
+           !['economy', 'balanced', 'quality'].includes(videoModel.priceTier))) {
+        throw new Error('任务视频模型记录异常');
+      }
+    }
+  } catch (error) {
+    if (action) throw error;
+    console.warn('无法读取项目任务记录，暂用本地记录', basename(project), error.code ?? error.name);
+    return;
+  }
+  const durable = () => store.taskRecords.all(archiveKey, id)
+    .filter(row => row.kind === 'deleted' || row.kind === 'status')
+    .map(({ kind, state, stage, time }) => ({ kind, state, stage, time }))
+    .sort((a, b) => a.kind.localeCompare(b.kind));
+  const local = durable();
+  for (const { kind, state, stage, time } of saved) {
+    if (!local.some(row => row.kind === kind && row.time >= time)) {
+      writeTask(store, id, kind, { state, stage, time });
+    }
+  }
+  // Explicit null protects tasks created before model preferences existed.
+  const firstRead = videoModel === undefined;
+  if (firstRead) videoModel = videoPreference(lstatSync(project).birthtimeMs) ?? null;
+  const result = action?.(videoModel);
+  const records = durable();
+  if (!projectId || firstRead || JSON.stringify(records) !== JSON.stringify(saved)) {
+    try {
+      projectId ??= randomUUID();
+      saveProjectData(path, { version: 1, projectId, records, videoModel });
+    } catch (error) {
+      if (action) throw error;
+      console.warn('无法备份项目任务记录', basename(project), error.code ?? error.name);
+    }
+  }
+  return action ? result : projectId;
 }
 
 function changeTask(project, action, taskId = taskProjectId(project)) {
@@ -186,15 +254,16 @@ function changeTask(project, action, taskId = taskProjectId(project)) {
   const id = basename(project);
   const store = projectIndex();
   return writeTransaction(store, () => {
-    const result = action(store, taskId, importLegacyTask(store, project, taskId));
-    store.write.run(archive, id, null);
+    const running = importLegacyTask(store, project, taskId);
+    const result = syncTaskState(store, project, taskId, () => action(store, taskId, running));
+    store.write.run(archiveKey, id, null);
     return result;
   });
 }
 
 export function invalidateProject(project) {
   try {
-    projectIndex().write.run(archive, basename(project), null);
+    projectIndex().write.run(archiveKey, basename(project), null);
   } catch (error) {
     console.warn('无法更新本地项目索引。', error.message);
   }
@@ -273,7 +342,7 @@ export function trackProject(output, stage, action, { activeState = 'editing', e
   function finalize(finalStatus) {
     changeTask(project, (store, id) => {
       if (finalStatus) writeTask(store, id, 'status', finalStatus);
-      store.removeTask.run(archive, id, operation);
+      store.removeTask.run(archiveKey, id, operation);
     }, taskId);
   }
   function succeed(result) {
@@ -385,6 +454,63 @@ export function deliveryVideo(directory, id) {
   }
 }
 
+// Keep notes outside latest so replacing exports or moving the archive preserves them.
+const noteFile = '.quickcut-delivery-notes.json';
+const noteKey = file => file.split(sep).join('/').normalize('NFC');
+
+function saveProjectNotes(project, notes) {
+  saveProjectData(join(project, noteFile), { version: 1, notes: Object.fromEntries(notes) });
+}
+
+function saveProjectData(path, data) {
+  const temp = path + '.' + randomUUID();
+  try {
+    writeFileSync(temp, JSON.stringify(data, null, 2) + '\n', { flag: 'wx', mode: 0o600, flush: true });
+    renameSync(temp, path);
+  } finally {
+    rmSync(temp, { force: true });
+  }
+}
+
+// Called under the index write lock. An empty file of notes records an intentional clear.
+function projectNotes(project, taskId, store, editing = false) {
+  const rows = store.deliveryNotes.all(archiveKey, taskId);
+  const cached = new Map(rows.map(({ file, note }) => [noteKey(file), note]));
+  let notes;
+  try {
+    const path = join(project, noteFile);
+    const info = lstatSync(path, { throwIfNoEntry: false });
+    if (!info) {
+      if (cached.size && !editing) saveProjectNotes(project, cached);
+      return cached;
+    }
+    if (!info.isFile()) throw new Error('成片备注文件异常');
+    const data = JSON.parse(readFileSync(path, 'utf8'));
+    if (data?.version !== 1 || !data.notes || typeof data.notes !== 'object' || Array.isArray(data.notes)) {
+      throw new Error('成片备注格式异常');
+    }
+    notes = new Map(Object.entries(data.notes));
+    for (const note of notes.values()) {
+      if (typeof note !== 'string' || !note || note.length > 120 || /[\r\n]/.test(note)) {
+        throw new Error('成片备注内容异常');
+      }
+    }
+  } catch (error) {
+    if (editing) throw error;
+    console.warn('无法同步成片备注，暂用本地记录', basename(project), error.code ?? error.name);
+    return cached;
+  }
+  // Rebuild the local mirror when a project arrives under a new path or inode.
+  const local = new Map(rows.map(({ file, note }) => [file, note]));
+  for (const file of local.keys()) {
+    if (!notes.has(file)) store.removeDeliveryNote.run(archiveKey, taskId, file);
+  }
+  for (const [file, note] of notes) {
+    if (local.get(file) !== note) store.writeDeliveryNote.run(archiveKey, taskId, file, note);
+  }
+  return notes;
+}
+
 export function setDeliveryNote(id, file, note) {
   const project = archivedProject(id);
   const directory = project && sectionDirectory(project, 'delivery');
@@ -393,9 +519,17 @@ export function setDeliveryNote(id, file, note) {
   if (!taskId) return false;
   const store = projectIndex();
   return writeTransaction(store, () => {
-    if (note) store.writeDeliveryNote.run(archive, taskId, file, note);
-    else store.removeDeliveryNote.run(archive, taskId, file);
-    store.write.run(archive, id, null);
+    const notes = projectNotes(project, taskId, store, true);
+    file = noteKey(file);
+    if (note) {
+      notes.set(file, note);
+      store.writeDeliveryNote.run(archiveKey, taskId, file, note);
+    } else {
+      notes.delete(file);
+      store.removeDeliveryNote.run(archiveKey, taskId, file);
+    }
+    store.write.run(archiveKey, id, null);
+    saveProjectNotes(project, notes);
     return true;
   });
 }
@@ -430,12 +564,11 @@ function findDelivery(directory, notes) {
     return info?.isFile() ? [{ id: file.id, time: info.mtimeMs }] : [];
   });
   const folders = new Set(files.map(file => dirname(file.id)));
-  const currentFiles = new Set(files.map(file => file.id));
   return {
     count: files.length,
     files: files.map(file => file.id),
     fileTimes: Object.fromEntries(files.map(file => [file.id, file.time])),
-    notes: Object.fromEntries(notes.filter(item => currentFiles.has(item.file)).map(({ file, note }) => [file, note])),
+    notes: Object.fromEntries(files.filter(({ id }) => notes.has(noteKey(id))).map(({ id }) => [id, notes.get(noteKey(id))])),
     artifacts: Object.fromEntries([...folders].map(folder => {
       const path = join(directory, folder);
       return [folder, { covers: coverDetails(path), hasPublicationPlan: Boolean(publicationPlan(path)) }];
@@ -445,7 +578,7 @@ function findDelivery(directory, notes) {
 }
 
 function readTaskRecords(store, id) {
-  const rows = store.taskRecords.all(archive, id);
+  const rows = store.taskRecords.all(archiveKey, id);
   return {
     record: rows.find(row => row.kind === 'status') ?? rows.find(row => row.kind === 'initial-status') ?? null,
     editTaskDeleted: rows.some(row => row.kind === 'deleted'),
@@ -455,6 +588,7 @@ function readTaskRecords(store, id) {
 
 function readProjectSnapshot(project, taskId, store) {
   const legacyOperations = importLegacyTask(store, project, taskId);
+  const projectId = syncTaskState(store, project, taskId);
   const { record, editTaskDeleted, operations } = readTaskRecords(store, taskId);
   const films = findFilms(project);
   const latest = join(project, editFolder, 'latest');
@@ -462,10 +596,11 @@ function readProjectSnapshot(project, taskId, store) {
   const filmTime = Math.max(0, ...films.map(film => film.time));
   const edit = sectionDirectory(project, 'edit');
   const results = sectionDirectory(project, 'delivery');
-  const delivery = results ? findDelivery(results, store.deliveryNotes.all(archive, taskId)) : null;
+  const delivery = results ? findDelivery(results, projectNotes(project, taskId, store)) : null;
   return {
     id: basename(project),
     taskId,
+    projectId,
     record,
     editTaskDeleted,
     operations: [...operations, ...legacyOperations].sort((a, b) => b.time - a.time),
@@ -559,24 +694,60 @@ function archivedIds() {
     .map(entry => entry.name);
 }
 
+// Cross-volume copies change directory IDs. Match only a unique portable ID
+// whose previous directory is gone. Never borrow state from a live sibling copy.
+function relocateIndex(store, cached, directories) {
+  const live = new Set(directories.values());
+  const missing = new Map();
+  for (const row of cached) {
+    const previous = JSON.parse(row.snapshot);
+    if (!previous?.projectId || live.has(previous.taskId)) continue;
+    missing.set(previous.projectId, missing.has(previous.projectId) ? null : previous.taskId);
+  }
+  if (!missing.size) return;
+  const arrivals = new Map();
+  for (const [name, id] of directories) {
+    const path = join(archive, name, '.quickcut-task.json');
+    try {
+      if (!id || !lstatSync(path, { throwIfNoEntry: false })?.isFile()) continue;
+      const { projectId, version } = JSON.parse(readFileSync(path, 'utf8'));
+      if (version === 1 && missing.get(projectId)) {
+        arrivals.set(projectId, arrivals.has(projectId) ? null : id);
+      }
+    } catch {
+      // The normal scan handles invalid files without overwriting them.
+    }
+  }
+  for (const [projectId, id] of arrivals) {
+    if (!id) continue;
+    const old = missing.get(projectId);
+    for (const table of ['task_migrations', 'delivery_notes', 'task_records']) {
+      const filter = table === 'task_records' ? " AND kind NOT LIKE 'operation-%'" : '';
+      store.db.prepare(`UPDATE OR IGNORE ${table} SET id = ? WHERE archive = ? AND id = ?${filter}`)
+        .run(id, archiveKey, old);
+    }
+  }
+}
+
 function refreshProjectIndex(store, fullScan) {
   const { rows, write, remove } = store;
   // Take the write lock before reading the archive so a CLI invalidation cannot be overwritten.
   return writeTransaction(store, () => {
-    const cached = rows.all(archive);
+    const cached = rows.all(archiveKey);
     const ids = fullScan ? archivedIds() : new Set([
       ...changedProjects,
       ...cached.filter(row => row.snapshot === null).map(row => row.id),
     ]);
+    const directories = new Map(Array.from(ids, id => [id, taskProjectId(join(archive, id))]));
     if (fullScan) {
+      relocateIndex(store, cached, directories);
       const present = new Set(ids);
       for (const row of cached) {
-        if (!present.has(row.id)) remove.run(archive, row.id);
+        if (!present.has(row.id)) remove.run(archiveKey, row.id);
       }
     }
-    for (const id of ids) {
+    for (const [id, taskId] of directories) {
       const project = join(archive, id);
-      const taskId = taskProjectId(project);
       if (taskId) {
         const snapshot = readProjectSnapshot(project, taskId, store);
         if (!snapshot.record && !snapshot.editTaskDeleted) {
@@ -584,12 +755,12 @@ function refreshProjectIndex(store, fullScan) {
           writeTask(store, taskId, 'initial-status', initial);
           snapshot.record = { kind: 'initial-status', ...initial, pid: null };
         }
-        write.run(archive, id, JSON.stringify(snapshot));
+        write.run(archiveKey, id, JSON.stringify(snapshot));
       } else {
-        remove.run(archive, id);
+        remove.run(archiveKey, id);
       }
     }
-    return rows.all(archive);
+    return rows.all(archiveKey);
   });
 }
 
@@ -598,7 +769,7 @@ function synchronizeProjectIndex(refresh = false) {
   const store = projectIndex();
   const fullScan = refresh || archiveNeedsScan;
   if (!fullScan && changedProjects.size === 0) {
-    const rows = store.rows.all(archive);
+    const rows = store.rows.all(archiveKey);
     if (!rows.some(row => row.snapshot === null)) return rows;
   }
   const rows = refreshProjectIndex(store, fullScan);
@@ -837,7 +1008,8 @@ export function taskVideoPreference(path) {
   const project = projectFor(resolve(workflowRoot, path));
   const info = project && lstatSync(project, { throwIfNoEntry: false });
   if (!info?.isDirectory()) throw new Error('请指定视频项目归档目录');
-  const spec = videoPreference(info.birthtimeMs);
+  const store = projectIndex();
+  const spec = writeTransaction(store, () => syncTaskState(store, project, taskProjectId(project), model => model));
   if (!spec) throw new Error('该任务没有记录默认模型，请核对原任务的模型或由用户指定');
   return { ...spec, resolution: '720P' };
 }

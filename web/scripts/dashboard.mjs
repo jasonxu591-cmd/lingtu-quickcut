@@ -1,3 +1,4 @@
+import { createUpdateCheck } from './release-update.mjs';
 import { availableVideos, publicModel } from './video-model.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -15,6 +16,7 @@ import { listTemplatePreviews, readTemplateAsset } from './template-preview.mjs'
 import { transfer, library, templateUpdates } from './template-cloud.mjs';
 import { readTemplates } from './template-catalog.mjs';
 
+const checkUpdate = createUpdateCheck(JSON.parse(await readFile(join(webRoot, 'package.json'), 'utf8')));
 const host = '127.0.0.1';
 const port = Number(process.env.WORKFLOW_DASHBOARD_PORT ?? 4318);
 const projectRoot = await realpath(resolve(webRoot, '..'));
@@ -23,6 +25,7 @@ const launcherProject = createHash('sha256')
   .digest('hex');
 const pagePaths = new Set(['/', '/templates', '/tasks', '/delivery', '/products', '/authorizations']);
 const assets = new Map([
+  ['/components/release-update.js', ['components/release-update.js', 'text/javascript; charset=utf-8']],
   ['/components/video-model.js', ['components/video-model.js', 'text/javascript; charset=utf-8']],
   ['/components/video-model.css', ['components/video-model.css', 'text/css; charset=utf-8']],
   ['/', ['index.html', 'text/html; charset=utf-8']],
@@ -241,6 +244,9 @@ const server = createServer(async (req, res) => {
         if (first) selected = saveVideoPreference(first.spec, true);
       }
       return send(res, 200, { current: selected && publicModel(selected), options: catalog.map(option => option.info) });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/release-update') {
+      return send(res, 200, { update: await checkUpdate() });
     }
     if (req.method === 'GET' && req.url === '/api/cli-status') {
       return send(res, 200, await readCliStatus());

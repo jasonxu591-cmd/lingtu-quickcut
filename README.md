@@ -1,6 +1,6 @@
 # 灵途快剪 · Lingtu QuickCut
 
-**版本 V0.5** · [下载 V0.5 ZIP](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases/download/V0.5/lingtu-quickcut-V0.5.zip) · [GitHub Releases](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases) · [AI 批量剪辑工作流教程](https://link2.cn/t/video-editing-workflow)
+**版本 V0.6** · [下载 V0.6 ZIP](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases/download/V0.6/lingtu-quickcut-V0.6.zip) · [GitHub Releases](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases) · [AI 批量剪辑工作流教程](https://link2.cn/t/video-editing-workflow)
 
 把原片交给 Codex，批量剪口播、录屏或短视频。也可以给一条参考片，让 Codex 用你的素材还原它的开场、镜头节奏和字幕风格。剪好后在任务面板逐条打开工程，确认当前版本后再导出。
 
@@ -9,13 +9,13 @@
 ## 快速开始
 
 1. **准备运行环境。** 安装 Node.js 22.13 或更新版本、npm 和 FFmpeg（含 FFprobe）。macOS 可以用 `brew install ffmpeg`。首次启动 Studio 需要联网下载 Chromium。 [FFmpeg 下载](https://ffmpeg.org/download.html)
-2. **打开项目并安装依赖。** 解压 `lingtu-quickcut-V0.5.zip` 后，用 Codex 打开 `lingtu-quickcut-V0.5` 文件夹，在该目录运行下方命令。也可以克隆本仓库，在项目根目录运行同一条命令。
+2. **打开项目并安装依赖。** 解压 `lingtu-quickcut-V0.6.zip` 后，用 Codex 打开 `lingtu-quickcut-V0.6` 文件夹，在该目录运行下方命令。也可以克隆本仓库，在项目根目录运行同一条命令。
 
    ```sh
    npm --prefix web ci
    ```
 
-   macOS 上如果 `unzip` 提示中文文件名乱码或 `Illegal byte sequence`，可在 ZIP 所在目录运行 `ditto -x -k lingtu-quickcut-V0.5.zip .`。
+   macOS 上如果 `unzip` 提示中文文件名乱码或 `Illegal byte sequence`，可在 ZIP 所在目录运行 `ditto -x -k lingtu-quickcut-V0.6.zip .`。
 
 3. **把素材发给 Codex。** 可以直接说「参考这条样片的开场和镜头节奏，用我上传的素材剪一条，先给我预览工程。」批量剪辑时，一起说明每组素材对应哪条视频。
 4. **打开任务面板。** 在项目根目录运行下方命令，再打开浏览器。 [本地任务面板](http://127.0.0.1:4318)
@@ -26,14 +26,23 @@
 
 5. **预览并导出。** 在「剪辑任务」打开工程，在 Studio 检查剪点、字幕和声音。确认当前版本并准备好「发布方案」后，在任务面板点「导出」。面板显示进度，校验成片后归档 MP4 和 SRT，可在「成品库」播放和切换。
 
-## V0.5 更新
+## V0.6 更新
+
+- 复制完整项目到新硬盘后，工作台可以恢复剪辑进度、成片备注和建档时的视频模型选择。新建工程清单用相对路径记录镜头来源。
+- 工作台每 6 小时检查一次 GitHub 正式版。有更新时可查看版本变化、打开发布页或复制升级指令。不会自动安装，离线也能继续剪辑。
+
+## 从 V0.5 升级
+
+1. 等当前任务结束，退出 Studio 和工作台，完整备份旧目录，包括隐藏的 `.workflow` 和自己的模板、素材、工程。保留备份。
+2. 先在原路径更新程序。使用 Git 的用户检查本地修改后更新到 V0.6。使用 ZIP 的用户将新版解压到临时目录，只合并程序文件，保留原有数据、配置和自建模板，遇到自定义改动先核对差异。
+3. 在原目录运行 `npm --prefix web ci` 和 `npm --prefix web run dashboard`，打开剪辑任务和成品库，核对状态及备注。需要换盘时，关闭服务后再复制完整目录，包含隐藏文件。只复制 MP4 不会带走备注。
+
+## V0.5 功能回顾
 
 - 产品库可按品牌或产品名查找参考图、查看来源和使用限制，也能旋转查看产品轮廓。初次使用请先安装下方的可选依赖。
 - 在工作台右上角选择新任务使用的 720P 视频模型和算力档位。公开版用固定编号标识模型，点击说明查看支持的输入、画幅和时长。需要已授权的灵途 CLI。切换后已有任务保留原选择，纯剪辑无需配置。
 - 批量勾选成片后可复制清单，交给 Codex 匹配封面和发布文案。默认只在本地预览，确认目标并明确要求提交后才上传。
 - 升级到 OpenFilm 0.5.8。新增时间线检查、成片逐帧检查和响度测量，便于按时间点复核异常画面。可运行 `npm --prefix web run review -- 工程目录` 检查工程。
-
-升级前退出旧面板并备份项目。将新版解压到新目录，按快速开始安装依赖，再迁移自己的模板子目录、产品素材和交付目录。保留新版共用脚本。
 
 ## 产品库
 

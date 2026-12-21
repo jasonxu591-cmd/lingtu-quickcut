@@ -16,10 +16,13 @@
 <body>
   <header class="top">
     <div class="frame top-inner">
-      <a class="brand" href="/templates" aria-label="灵途快剪，返回剪辑模板">
-        <img class="brand-icon" src="/quickcut-icon.png" width="42" height="42" alt="">
-        <span class="brand-copy">灵途快剪</span>
-      </a>
+      <div class="brand-group">
+        <a class="brand" href="/templates" aria-label="灵途快剪，返回剪辑模板">
+          <img class="brand-icon" src="/quickcut-icon.png" width="42" height="42" alt="">
+          <span class="brand-copy">灵途快剪</span>
+        </a>
+        <button id="release-badge" type="button" aria-haspopup="dialog" hidden>发现新版本</button>
+      </div>
       <nav class="view-nav" aria-label="工作台视图">
         <a href="/products" data-view="products">产品库</a>
         <a href="/tasks" data-view="edit">剪辑任务</a>
@@ -73,6 +76,29 @@
       <li>在终端运行 <code>lingtu login --system create</code>，按网页提示完成授权。</li>
     </ol>
     <button type="button" class="open-project" data-recheck>重新检测</button>
+  </dialog>
+  <dialog id="release-dialog" class="confirm-dialog" aria-labelledby="release-title">
+    <form method="dialog">
+      <header class="confirm-dialog-header">
+        <h2 id="release-title">发现新版本</h2>
+        <button class="confirm-dialog-close" aria-label="关闭弹窗">×</button>
+      </header>
+      <div class="confirm-dialog-body">
+        <strong id="release-versions"></strong>
+        <section hidden>
+          <h3>本次更新</h3>
+          <ul></ul>
+        </section>
+        <a target="_blank" rel="noopener noreferrer">查看完整更新日志 ↗</a>
+        <label for="release-prompt">复制以下指令，粘贴到 Agent 对话框即可开始更新。</label>
+        <textarea id="release-prompt" rows="5" readonly></textarea>
+        <p role="status"></p>
+      </div>
+      <footer class="confirm-dialog-footer">
+        <button class="open-project">稍后再说</button>
+        <button class="open-project confirm-dialog-primary" type="button">复制更新指令</button>
+      </footer>
+    </form>
   </dialog>
   <dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
     <form method="dialog">
@@ -147,7 +173,7 @@
     </section>
     <section id="template-view" aria-label="剪辑模板">
       <form id="template-cloud">
-        <a id="cloud-library" href="https://create.ailingtu.cn/video-templates" target="_blank" rel="noopener noreferrer">灵途创作模板库 ↗</a>
+        <a id="cloud-library" href="https://create.ailingtu.cn/video-templates" target="_blank" rel="noopener noreferrer">在线模板库 ↗</a>
         <input id="cloud-link" type="url" aria-label="模板分享链接" placeholder="粘贴模板分享链接" required autocomplete="off">
         <button class="open-project">下载安装</button>
         <button class="open-project" type="button" id="cloud-import">导入模板包</button>

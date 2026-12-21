@@ -59,6 +59,8 @@ npm --prefix web run task -- "交付目录/YYYYMMDD_主题" ready "当前工程�
 
 任务状态存储在项目根目录的 `.workflow/projects.sqlite`。升级后会自动读取旧版任务状态文件，备份时请一并保留数据库。
 
+从 V0.6 起，首次在原目录打开新版工作台后，项目中的 `.quickcut-task.json` 保存剪辑状态、删除标记和建档时的视频模型选择，已有成片备注同步到 `.quickcut-delivery-notes.json`。迁移时请完整复制项目，包括隐藏文件，并保留成片在 `03-交付/` 下的相对路径和文件名。运行中的进程不会迁移。换电脑后请重新安装依赖。
+
 ## 安装和使用自己的模板
 
 「剪辑模板」可浏览本地模板。公开版的模板库初始为空。将自己有权使用的模板放在项目根目录的 `templates/<模板名>/`，每个模板需有 `template.json`，至少填写 `id`、`name`、`description` 和相对于模板目录的 `entry`。可选的 `preview.html` 和 `preview.jpg` 用于面板预览。运行 `npm --prefix web run template -- --list` 查看模板，或运行 `npm --prefix web run template -- 模板名 源工程目录 新输出目录` 应用模板。

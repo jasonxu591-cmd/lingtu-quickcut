@@ -1,3 +1,4 @@
+import './components/release-update.js';
 import { setupVideoModel } from './components/video-model.js';
 import { publicationCopyText } from './publication-copy.js';
 import { createProductLibrary } from './product-library.js';

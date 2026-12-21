@@ -75,7 +75,7 @@ export function build(configPath, outputPath) {
   <section>${shots.map((s,i) => `<video id="shot-${i+1}" src="${s.asset}#t=${s.in},${Number((s.in+s.length).toFixed(3))}" at="${s.start}" muted class="footage" style="object-position:${s.position ?? '50% 50%'}"></video>`).join('\n')}</section>
   <section><audio id="voiceover" src="${voiceAsset}#t=0,${finalDuration}" volume="1"></audio></section>
   ${musicTrack}</body></html>`);
-  writeFileSync(join(out,'manifest.json'), JSON.stringify({ createdAt:new Date().toISOString(), config:relative(root,source), openfilm:openfilmPackage.version, subtitleAlignment:'manual', width,height,duration:finalDuration,segments:shots.map(({file,...s})=>({...s,source:file})), originalConfig:config },null,2));
+  writeFileSync(join(out,'manifest.json'), JSON.stringify({ createdAt:new Date().toISOString(), config:relative(root,source), openfilm:openfilmPackage.version, subtitleAlignment:'manual', width,height,duration:finalDuration,segments:shots.map(({file,...s})=>({...s,source:relative(out,file)})), originalConfig:config },null,2));
   reviewProject(out);
   console.log(`已生成 OpenFilm 项目：${out}\n时长：${finalDuration}s / 镜头：${shots.length}\n预览：npm --prefix web run preview -- "${relative(root,out)}"\n导出：npm --prefix web run render -- "${relative(root,out)}" --subtitles`);
   return out;

@@ -1,7 +1,7 @@
 // Build an editable OpenFilm project from a spoken screen recording.
 import { reviewProject } from './edit-review.mjs';
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync } from 'node:fs';
-import { resolve, dirname, join } from 'node:path';
+import { resolve, dirname, join, relative } from 'node:path';
 import { root, cli, probe, run } from './common.mjs';
 import { trackProject } from './project-status.mjs';
 
@@ -58,7 +58,7 @@ function editRecording(configPath, out) {
     <section><iframe id="background" src="background.html#t=0,${duration}"></iframe></section>
     <section>${elements('audio','speech.m4a','volume="1"')}</section>
     </body></html>`);
-  writeFileSync(join(out,'manifest.json'),JSON.stringify({createdAt:new Date().toISOString(),source,sourceDuration:Number(media.format.duration),duration,width:1920,height:1440,cuts,chapters,captionCount:rows.length,originalConfig:c},null,2));
+  writeFileSync(join(out,'manifest.json'),JSON.stringify({createdAt:new Date().toISOString(),source:relative(out,source),sourceDuration:Number(media.format.duration),duration,width:1920,height:1440,cuts,chapters,captionCount:rows.length,originalConfig:c},null,2));
   writeFileSync(join(out,'edit-notes.txt'),`原片：${media.format.duration}s\n成片：${duration}s\n保留原声与全部操作画面，裁减静音间隙；原声响度处理；中文口播字幕；顶部步骤导航；不增加背景音乐。\n\n保留原片区间：\n${cuts.map(c=>`${c.from}–${c.to} → 成片 ${c.at}`).join('\n')}\n`);
   reviewProject(out);
   console.log(`已生成 ${out}\n${media.format.duration}s → ${duration}s；${cuts.length} 个片段；${rows.length} 条字幕`);
