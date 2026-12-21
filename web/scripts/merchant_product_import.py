@@ -62,9 +62,9 @@ def creative_request(action, token, **payload):
         error.close()
         if error.code in {400, 403, 404, 409}:
             raise ImportFailure("无法读取商家分享，请检查分享码是否有效") from None
-        raise ImportFailure("灵途创作暂时无法处理请求，请稍后重试") from None
+        raise ImportFailure("灵途代做暂时无法处理请求，请稍后重试") from None
     except (OSError, ValueError):
-        raise ImportFailure("暂时无法读取灵途创作的产品资料，请稍后重试") from None
+        raise ImportFailure("暂时无法读取灵途代做的产品资料，请稍后重试") from None
 
 
 def folder_name(product):
@@ -146,7 +146,7 @@ def write_library(stage, product, fingerprint, document, assets):
         f"# {product}｜产品素材清单\n\n## 从哪开始\n\n{' · '.join(links)}\n\n"
         "## 确认与待确认\n\n## 按页面选图\n\n"
         "| 页面用途 | 款式或色款 | 首选 | 备选 | 用法 |\n| --- | --- | --- | --- | --- |\n\n"
-        "## 素材分类与来源\n\n灵途创作商家分享。参考图供资料核对。\n\n## 后续可补拍\n\n暂无\n",
+        "## 素材分类与来源\n\n灵途代做商家分享。参考图供资料核对。\n\n## 后续可补拍\n\n暂无\n",
         encoding="utf-8",
     )
     if assets:

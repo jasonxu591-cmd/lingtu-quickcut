@@ -33,9 +33,7 @@ For short ecommerce videos, avoid overloading the prompt. A simple single-scene 
 ## Prompt Rules
 
 - Keep prompts compact, especially for 10-second videos.
-- For Wan (`wan3.0-video`), read `wan-prompt-guide.md` and choose a formula based on the supplied media and desired shot structure. Multi-shot requests may use numbered shots and timestamps.
-- For other video models, use this field format and order: `Video style:`, `Scene:`, `Camera:`, `Tone & pacing:`, `Character:`, `Spoken script:`, `Audio:`, `Overall feeling:`.
-- The eight-field restriction applies only to the other-model template; Wan may use its native formulas.
+- For video models, use this field format and order: `Video style:`, `Scene:`, `Camera:`, `Tone & pacing:`, `Character:`, `Spoken script:`, `Audio:`, `Overall feeling:`.
 - Use the target-market language for dialogue or voiceover.
 - If the user says no subtitles, explicitly include "No subtitles, no on-screen text."
 - For realistic videos, specify handheld phone footage, real home/store lighting, authentic reaction, and no flashy effects.

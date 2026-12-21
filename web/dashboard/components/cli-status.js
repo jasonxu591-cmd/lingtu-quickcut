@@ -18,7 +18,7 @@ const labels = {
   signed_in: '已连接',
 };
 const products = {
-  create: '灵途创作',
+  create: '灵途代做',
   paijian: '灵途拍剪',
   lingtuai: '灵途 AI',
   audio: '声音大师',

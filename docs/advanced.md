@@ -69,7 +69,7 @@ npm --prefix web run task -- "交付目录/YYYYMMDD_主题" ready "当前工程�
 
 1. 将鼠标移到模板卡片上，点击右上角的「导出模板包」，核对清单后把 `.quickcut` 文件发给协作者。对方在「剪辑模板」选择「导入模板包」。安装前先确认来源，模板脚本会在套用时运行，具有当前用户的本机文件访问权限。
 2. 可分享的模板使用小写字母、数字、短横线或下划线构成的 ID，填写三段数字版本号、名称、说明和入口 `apply.mjs`。须包含 `README.md`、`preview.html`、`preview.jpg` 或 `thumbnail.jpg` 作为封面。模板包最多 128 个文件、10 MB。仅收录支持的脚本、说明、样式和素材，隐藏文件与符号链接会跳过。导出前请逐项核对文件内容和分发权，勿包含原片、账号或个人资料。
-3. 云端功能以灵途创作模板服务开放情况为准。直接推送需在启动面板的环境中配置 `LINGTU_CLI_KEY`，可选用 `LINGTU_WORKSPACE_ID` 指定工作区。密钥只保存在本机。也可以登录网页上传模板包。内容变化时自动递增版本末位，确认时可取消向旧版用户分发。新版默认不公开，旧分享链接保留原版本。
+3. 云端功能以灵途代做模板服务开放情况为准。直接推送需在启动面板的环境中配置 `LINGTU_CLI_KEY`，可选用 `LINGTU_WORKSPACE_ID` 指定工作区。密钥只保存在本机。也可以登录网页上传模板包。内容变化时自动递增版本末位，确认时可取消向旧版用户分发。新版默认不公开，旧分享链接保留原版本。
 4. 支持更新的安装包和分享链接可在打开模板页、切回页面及页面可见期间每五分钟检查更新。旧安装通过模板包摘要匹配来源。点击新版提示并确认后才安装，旧版备份到本机 `.workflow/template-backups/`。检测到本地修改会停止覆盖。手动导入同名模板不会覆盖原目录。
 
 ## 从素材配置生成工程
@@ -154,7 +154,7 @@ npm --prefix web run verify -- web/output/recording-v1
 
 ## 灵途 CLI 和项目技能
 
-项目随附 [公开媒体下载](../.agents/skills/lingtu-link2-media-download/SKILL.md) 和 [灵途创作](../.agents/skills/lingtu-content-create/SKILL.md) 两项 Codex 技能。第一次用公开作品链接下载素材或生成图片时，Codex 会检查灵途 CLI，并在需要时提示安装。只用本地素材剪辑可以跳过。安装后重新打开终端，运行 `lingtu --version` 检查。Windows 使用 `lingtu-cli.exe`。 [灵途 CLI 安装指南](https://login.lingtuzaowu.com/cli#install-guide)
+项目随附 [公开媒体下载](../.agents/skills/lingtu-link2-media-download/SKILL.md) 和 [灵途代做](../.agents/skills/lingtu-content-create/SKILL.md) 两项 Codex 技能。第一次用公开作品链接下载素材或生成图片时，Codex 会检查灵途 CLI，并在需要时提示安装。只用本地素材剪辑可以跳过。安装后重新打开终端，运行 `lingtu --version` 检查。Windows 使用 `lingtu-cli.exe`。 [灵途 CLI 安装指南](https://login.lingtuzaowu.com/cli#install-guide)
 
 需要同时升级 CLI 和同步本项目的技能时，在项目根目录运行：
 

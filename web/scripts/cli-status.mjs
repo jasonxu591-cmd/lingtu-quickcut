@@ -1,3 +1,4 @@
+import { readCreateCredential, extendBalance } from './profile.mjs';
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -74,6 +75,16 @@ function checkedCli() {
   return pendingCli;
 }
 
+// Keep the CLI's production credential scoped to the official template service.
+export async function createCliKey(origin) {
+  if (process.env.LINGTU_CLI_KEY) return process.env.LINGTU_CLI_KEY;
+  if (!readCreateCredential || !['darwin', 'win32'].includes(process.platform) || origin !== 'https://create.ailingtu.cn') return;
+  const { cli } = await checkedCli();
+  if (!cli) return;
+  const local = await cliData(cli, auth);
+  return readCreateCredential(process.platform, local, run, limits);
+}
+
 function readBalance(cli) {
   pendingBalance ??= cliData(cli, ['balance', '--all']).then(data => {
     const products = Array.isArray(data?.products) ? data.products : [];
@@ -134,6 +145,7 @@ function publicProduct(system, state, product) {
     if (available === undefined) row.balanceState = 'unavailable';
     else Object.assign(row, { available, unit: productUnits[system], frozen: amount(product.frozen) });
   }
+  extendBalance?.(system, product, row);
   return row;
 }
 
@@ -142,12 +154,11 @@ async function checkAuthorizations() {
   const systems = Object.keys(productUnits);
   if (!cli) return { state, products: systems.map(system => ({ system, state: 'unavailable' })) };
 
-  const paijian = verifyAuthorization(cli, 'paijian');
   const balance = await readBalance(cli);
   const products = await Promise.all(systems.map(async system => {
     const product = balance.get(system);
     const state = productStates.get(product?.state)
-      ?? await (system === 'paijian' ? paijian : verifyAuthorization(cli, system));
+      ?? await verifyAuthorization(cli, system);
     return publicProduct(system, state, product);
   }));
   return { state, products };

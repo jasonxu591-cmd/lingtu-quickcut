@@ -1,3 +1,4 @@
+import { createCliKey } from './cli-status.mjs';
 import {
   existsSync,
   mkdirSync,
@@ -137,7 +138,7 @@ async function remote(mode, headers, body) {
   if (!res.ok)
     fail(
       {
-        401: '请检查 LINGTU_CLI_KEY 授权',
+        401: '请检查 LINGTU_CLI_KEY 或灵途代做授权',
         403: '无权访问该工作区',
         404: '链接已失效或云端尚未开通模板库',
         409: '云端版本已变化，请刷新后重新确认',
@@ -180,13 +181,13 @@ function remember(pkg, key) {
   );
   renameSync(path + '.tmp', path);
 }
-const auth = () => ({
-  Authorization: 'Bearer ' + process.env.LINGTU_CLI_KEY,
+const auth = (key) => ({
+  Authorization: 'Bearer ' + key,
   ...(workspace ? { 'X-Organization-Id': workspace } : {}),
 });
-async function mine() {
-  if (!process.env.LINGTU_CLI_KEY) return [];
-  return (await remote('mine', auth())).json();
+async function mine(key) {
+  if (!key) return [];
+  return (await remote('mine', auth(key))).json();
 }
 async function latest(record) {
   const info = await (await remote('latest', { 'X-Template-Update': record.key })).json();
@@ -197,7 +198,7 @@ export async function templateUpdates() {
   const catalog = readTemplates(),
     results = [];
   let offline = false;
-  const owned = await mine().catch(() => {
+  const owned = await mine(await createCliKey(base.origin)).catch(() => {
     offline = true;
     return [];
   });
@@ -233,12 +234,15 @@ export async function templateUpdates() {
 export async function transfer(req) {
   const { kind, confirm, id } = req.headers;
   const outbound = kind === 'push' || kind === 'export';
-  let bytes, source, prior, local, original, previous;
+  let key, bytes, source, prior, local, original, previous;
   if (outbound) {
     local = readTemplates().find((t) => t.id === id);
     if (!local) fail('找不到模板');
     original = pack(local.dir);
-    if (kind === 'push') prior = (await mine()).find((row) => row.templateId === id);
+    if (kind === 'push') {
+      key = await createCliKey(base.origin);
+      prior = (await mine(key)).find((row) => row.templateId === id);
+    }
     bytes = revision(original, prior);
   } else if (kind === 'file') {
     ({ bytes, source } = splitDownload(await read(req)));
@@ -247,7 +251,7 @@ export async function transfer(req) {
     if (kind === 'link') {
       const link = (await read(req)).toString().trim();
       if (!link.startsWith(library + '#') || !/^[a-f0-9]{64}$/.test(link.slice(library.length + 1)))
-        fail('请粘贴灵途创作的完整模板分享链接');
+        fail('请粘贴灵途代做的完整模板分享链接');
       res = await remote('download', { 'X-Template-Share': link.slice(library.length + 1) });
     } else {
       const current = readTemplates().find((t) => t.id === id);
@@ -288,12 +292,12 @@ export async function transfer(req) {
     else if (confirm && existsSync(statePath(pkg.manifest.id))) rmSync(statePath(pkg.manifest.id));
   } else if (confirm && kind === 'export') return bytes;
   else if (confirm) {
-    if (!process.env.LINGTU_CLI_KEY) fail('请配置 LINGTU_CLI_KEY 后重启快剪');
+    if (!key) fail('请检查 LINGTU_CLI_KEY 或灵途代做授权后重新推送');
     if (!unchanged) {
       const res = await remote(
         'push',
         {
-          ...auth(),
+          ...auth(key),
           'X-Template-Base': prior?.sha ?? 'first',
           'X-Template-Audience': prior && req.headers.audience === 'installed' ? 'installed' : 'private',
         },
@@ -317,7 +321,7 @@ export async function transfer(req) {
     unchanged,
     localVersion: local?.version ?? previous?.version,
     sha: pkg.sha,
-    canPush: !!process.env.LINGTU_CLI_KEY,
+    canPush: !!key,
     files: [...pkg.data.keys()],
     workspace: workspace || '账号默认工作区',
   };

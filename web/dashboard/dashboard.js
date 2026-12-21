@@ -223,10 +223,7 @@ async function transferTemplate(kind, body, id = '') {
     const pkg = await request();
     base = pkg.base;
     cloudStatus.textContent = '';
-    if (push && !pkg.canPush) {
-      cloudStatus.textContent = '云端推送需配置 LINGTU_CLI_KEY。也可使用卡片右上角的「导出模板包」直接分享。';
-      return;
-    }
+    if (push && !pkg.canPush) kind = 'export';
     if (pkg.unchanged && pkg.version === pkg.localVersion) {
       showToast('内容没有变化，已是最新版本 v' + pkg.version);
       return;
@@ -236,9 +233,9 @@ async function transferTemplate(kind, body, id = '') {
       : updating ? '新版默认不公开，旧版本与原分享链接保留。取消勾选可仅保存私有版本。'
       : upgrade ? '更新会替换本地模板并备份旧版。脚本会在套用时运行，请确认来源可信。'
       : kind === 'export'
-      ? '模板包可直接发给协作者。请确认下列文件均有权分发，不含私人素材、账号或凭据。'
+      ? !push ? '可以把模板包发给协作者，请先确认文件不含私人素材或账号信息。' : '未能读取灵途代做授权。可先导出模板包，再到在线模板库点击「上传模板包」。请确认文件不含私人素材或账号信息。'
       : push
-      ? `将推送至灵途创作（${pkg.workspace}），仅自己可见。请确认下列文件不含私人素材和账号信息。`
+      ? `将推送至灵途代做（${pkg.workspace}），仅自己可见。请确认下列文件不含私人素材和账号信息。`
       : '模板中的脚本会在套用时运行，可访问本机文件。请核对来源，仅安装可信模板。';
     if (!await confirmAction({
       title: pkg.prior || upgrade ? pkg.name + ' · v' + (pkg.prior && !pkg.unchanged ? pkg.prior : pkg.localVersion) + ' → v' + pkg.version : pkg.name + ' · v' + pkg.version,
@@ -249,13 +246,13 @@ async function transferTemplate(kind, body, id = '') {
     cloudStatus.textContent = kind === 'export' ? '正在导出…' : push ? '正在推送…' : '正在安装…';
     await request(pkg.sha);
     if (kind === 'export') {
-      cloudStatus.textContent = '已导出 .quickcut 模板包。对方可在「剪辑模板」中点「导入模板包」。';
+      cloudStatus.textContent = !push ? '模板包已导出。' : '请打开在线模板库，上传刚下载的 .quickcut 文件。';
       return;
     }
     if (kind === 'link') cloudLink.value = '';
     await refreshingTemplates;
     await refreshTemplates();
-    cloudStatus.textContent = updating || upgrade ? '「' + pkg.name + '」已更新至 v' + pkg.version : push ? `「${pkg.name}」已推送，可在灵途创作模板库中分享。` : `已安装「${pkg.name}」`;
+    cloudStatus.textContent = updating || upgrade ? '「' + pkg.name + '」已更新至 v' + pkg.version : push ? `「${pkg.name}」已推送，可在在线模板库中分享。` : `已安装「${pkg.name}」`;
   } catch (error) {
     cloudStatus.textContent = error.message;
   } finally {
@@ -305,11 +302,11 @@ function templateCard(template) {
     card.append(preview);
   }
   const push = element('button', '', 'delivery-action template-push');
-  push.title = '推送到灵途创作模板库';
+  push.title = '推送到在线模板库';
   push.setAttribute('aria-haspopup', 'dialog');
   appendActionIcon(push, 'M12 21V10m-4 4 4-4 4 4M5 17a5 5 0 0 1 1-10 7 7 0 0 1 13 2 4 4 0 0 1 0 8');
   push.type = 'button';
-  push.setAttribute('aria-label', '推送「' + template.name + '」到灵途创作模板库');
+  push.setAttribute('aria-label', '推送「' + template.name + '」到在线模板库');
   push.addEventListener('click', () => transferTemplate('push', undefined, template.id));
   const save = element('button', '', 'delivery-action template-export');
   save.type = 'button';
@@ -390,9 +387,9 @@ async function checkUpdates() {
       const info = results.find(item=>item.id===id);
       const push = card.querySelector('.template-push');
       if (info?.pushed) {
-        push.title = '更新灵途创作模板库 · 云端 v' + info.pushed;
+        push.title = '更新在线模板库 · 云端 v' + info.pushed;
         push.querySelector('path').setAttribute('d','M20 11a8 8 0 0 0-14-5L3 9m0-6v6h6M4 13a8 8 0 0 0 14 5l3-3m0 6v-6h-6');
-        push.setAttribute('aria-label','更新「' + card.querySelector('h2').textContent + '」到灵途创作模板库');
+        push.setAttribute('aria-label','更新「' + card.querySelector('h2').textContent + '」到在线模板库');
       }
       const old = card.querySelector('.template-upgrade');
       if (!info?.available) {

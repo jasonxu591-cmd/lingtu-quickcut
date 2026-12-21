@@ -39,7 +39,7 @@ export async function prepareDelivery(entries, { ratio, platform } = {}, resolve
 export async function submitDelivery(input, resolveVideo = archivePath, request = fetch) {
   const { target, videos, key, workspace } = input ?? {};
   const id = typeof target === 'string' && target.trim().match(/^(?:https:\/\/create\.ailingtu\.cn\/delivery\/project\/)?([a-z0-9]{12})(?:\/?(?:[?#].*)?)$/)?.[1];
-  if (!id) return { error: '请填写灵途创作交付链接或 12 位任务编号' };
+  if (!id) return { error: '请填写灵途代做交付链接或 12 位任务编号' };
   if (input.recall === undefined && (!Array.isArray(videos) || !videos.length || videos.length > 100)) return { error: '每批请选择 1–100 条成片' };
   const token = key || process.env.LINGTU_CLI_KEY;
   if (typeof token !== 'string' || !/^[!-~]+$/.test(token)) return { error: '请在本机环境中配置 LINGTU_CLI_KEY' };

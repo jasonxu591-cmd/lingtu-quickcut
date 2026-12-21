@@ -1,6 +1,6 @@
 # 灵途快剪 · Lingtu QuickCut
 
-**版本 V0.6** · [下载 V0.6 ZIP](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases/download/V0.6/lingtu-quickcut-V0.6.zip) · [GitHub Releases](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases) · [AI 批量剪辑工作流教程](https://link2.cn/t/video-editing-workflow)
+**版本 V0.7** · [下载 V0.7 ZIP](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases/download/V0.7/lingtu-quickcut-V0.7.zip) · [GitHub Releases](https://github.com/jasonxu591-cmd/lingtu-quickcut/releases) · [AI 批量剪辑工作流教程](https://link2.cn/t/video-editing-workflow)
 
 把原片交给 Codex，批量剪口播、录屏或短视频。也可以给一条参考片，让 Codex 用你的素材还原它的开场、镜头节奏和字幕风格。剪好后在任务面板逐条打开工程，确认当前版本后再导出。
 
@@ -9,13 +9,13 @@
 ## 快速开始
 
 1. **准备运行环境。** 安装 Node.js 22.13 或更新版本、npm 和 FFmpeg（含 FFprobe）。macOS 可以用 `brew install ffmpeg`。首次启动 Studio 需要联网下载 Chromium。 [FFmpeg 下载](https://ffmpeg.org/download.html)
-2. **打开项目并安装依赖。** 解压 `lingtu-quickcut-V0.6.zip` 后，用 Codex 打开 `lingtu-quickcut-V0.6` 文件夹，在该目录运行下方命令。也可以克隆本仓库，在项目根目录运行同一条命令。
+2. **打开项目并安装依赖。** 解压 `lingtu-quickcut-V0.7.zip` 后，用 Codex 打开 `lingtu-quickcut-V0.7` 文件夹，在该目录运行下方命令。也可以克隆本仓库，在项目根目录运行同一条命令。
 
    ```sh
    npm --prefix web ci
    ```
 
-   macOS 上如果 `unzip` 提示中文文件名乱码或 `Illegal byte sequence`，可在 ZIP 所在目录运行 `ditto -x -k lingtu-quickcut-V0.6.zip .`。
+   macOS 上如果 `unzip` 提示中文文件名乱码或 `Illegal byte sequence`，可在 ZIP 所在目录运行 `ditto -x -k lingtu-quickcut-V0.7.zip .`。
 
 3. **把素材发给 Codex。** 可以直接说「参考这条样片的开场和镜头节奏，用我上传的素材剪一条，先给我预览工程。」批量剪辑时，一起说明每组素材对应哪条视频。
 4. **打开任务面板。** 在项目根目录运行下方命令，再打开浏览器。 [本地任务面板](http://127.0.0.1:4318)
@@ -26,15 +26,15 @@
 
 5. **预览并导出。** 在「剪辑任务」打开工程，在 Studio 检查剪点、字幕和声音。确认当前版本并准备好「发布方案」后，在任务面板点「导出」。面板显示进度，校验成片后归档 MP4 和 SRT，可在「成品库」播放和切换。
 
-## V0.6 更新
+## V0.7 更新
 
-- 复制完整项目到新硬盘后，工作台可以恢复剪辑进度、成片备注和建档时的视频模型选择。新建工程清单用相对路径记录镜头来源。
-- 工作台每 6 小时检查一次 GitHub 正式版。有更新时可查看版本变化、打开发布页或复制升级指令。不会自动安装，离线也能继续剪辑。
+- 推送模板时，如果工作台没有配置云端授权，可以直接导出 .quickcut 模板包，稍后再到在线模板库上传。
+- 统一灵途代做在工作台、产品入库和作品交付中的名称，明确模板推送时需要检查的授权配置。
 
-## 从 V0.5 升级
+## 升级已有工作流
 
 1. 等当前任务结束，退出 Studio 和工作台，完整备份旧目录，包括隐藏的 `.workflow` 和自己的模板、素材、工程。保留备份。
-2. 先在原路径更新程序。使用 Git 的用户检查本地修改后更新到 V0.6。使用 ZIP 的用户将新版解压到临时目录，只合并程序文件，保留原有数据、配置和自建模板，遇到自定义改动先核对差异。
+2. 先在原路径更新程序。使用 Git 的用户检查本地修改后更新到 V0.7。使用 ZIP 的用户将新版解压到临时目录，只合并程序文件，保留原有数据、配置和自建模板，遇到自定义改动先核对差异。
 3. 在原目录运行 `npm --prefix web ci` 和 `npm --prefix web run dashboard`，打开剪辑任务和成品库，核对状态及备注。需要换盘时，关闭服务后再复制完整目录，包含隐藏文件。只复制 MP4 不会带走备注。
 
 ## V0.5 功能回顾
@@ -109,5 +109,5 @@ Google Noto Emoji 素材沿用上游许可。[Google Noto Emoji 许可证](web/a
 
 - 查找素材提取、视频拆解和其他跨境电商工具。 [灵途 AI 导航（LINK2.cn）](https://link2.cn/)
 - 管理多个 TikTok 带货账号和批量发布任务。 [灵途 AI](https://ailingtu.com/)
-- 生成短视频和图文所需的图片与视频素材。 [灵途创作](https://create.ailingtu.cn/)
+- 生成短视频和图文所需的图片与视频素材。 [灵途代做](https://create.ailingtu.cn/)
 - 查看第三方 GPT 订阅服务。 [PassGo](https://passgo.me/)
