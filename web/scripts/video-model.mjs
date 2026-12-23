@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { readVideoCatalog } from './cli-status.mjs';
 
-import { names } from './profile.mjs';
+import { modelName } from './profile.mjs';
 
 export function publicModel({ model, priceTier }) {
   const id = createHash('sha256').update(JSON.stringify([model, priceTier])).digest('hex');
-  return { id, tier: priceTier, name: Object.hasOwn(names, model) ? names[model] : '视频模型 ' + id.slice(0, 6) };
+  return { id, tier: priceTier, name: modelName(model) ?? '视频模型 ' + id.slice(0, 6) };
 }
 
 export function videoOptions(videos) {
