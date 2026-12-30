@@ -1,5 +1,6 @@
+import { existsSync } from 'node:fs';
 import { createUpdateCheck } from './release-update.mjs';
-import { availableVideos, publicModel } from './video-model.mjs';
+import { availableImages, videoCatalog, defaultImage, publicImage, publicModel } from './video-model.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
@@ -7,10 +8,10 @@ import { createServer } from 'node:http';
 import { dirname, join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { requireMediaTools } from './common.mjs';
-import { archivedEditNotes, archivedProject, archivedPublicationPlan, deleteEditTask, deliveryVideo, invalidateProject, openableProject, projectExportTarget, projectIsBusy, saveVideoPreference, sectionDirectory, setDeliveryNote, videoPreference, watchProjectArchive, webRoot } from './project-status.mjs';
+import { archivedEditNotes, archivedProject, archivedPublicationPlan, deleteEditTask, deliveryVideo, invalidateProject, openableProject, projectExportTarget, projectIsBusy, imagePreference, saveImagePreference, saveVideoPreference, sectionDirectory, setDeliveryNote, videoPreference, watchProjectArchive, webRoot } from './project-status.mjs';
 import { projectThumbnail } from './project-thumbnail.mjs';
 import { projectCovers } from './project-covers.mjs';
-import { readCliAuthorizations, readCliStatus } from './cli-status.mjs';
+import { readCliAuthorizations, readCliStatus, readLocalCliStatus, readCreatorLevel } from './cli-status.mjs';
 import { deliveryDuration, streamDeliveryVideo } from './delivery-preview.mjs';
 import { listTemplatePreviews, readTemplateAsset } from './template-preview.mjs';
 import { transfer, library, templateUpdates } from './template-cloud.mjs';
@@ -23,8 +24,12 @@ const projectRoot = await realpath(resolve(webRoot, '..'));
 const launcherProject = createHash('sha256')
   .update(process.platform === 'win32' ? projectRoot.replaceAll('\\', '/').toLowerCase() : projectRoot)
   .digest('hex');
-const pagePaths = new Set(['/', '/templates', '/tasks', '/delivery', '/products', '/authorizations']);
+const pagePaths = new Set(['/', '/assets', '/templates', '/tasks', '/delivery', '/products', '/authorizations', '/creator-level', '/video-jobs']);
 const assets = new Map([
+  ['/video-jobs.js', ['video-jobs.js', 'text/javascript; charset=utf-8']],
+  ['/video-jobs.css', ['video-jobs.css', 'text/css; charset=utf-8']],
+  ['/asset-library.js', ['asset-library.js','text/javascript; charset=utf-8']],
+  ['/asset-library.css', ['asset-library.css','text/css; charset=utf-8']],
   ['/components/release-update.js', ['components/release-update.js', 'text/javascript; charset=utf-8']],
   ['/components/video-model.js', ['components/video-model.js', 'text/javascript; charset=utf-8']],
   ['/components/video-model.css', ['components/video-model.css', 'text/css; charset=utf-8']],
@@ -196,7 +201,7 @@ function runTaskExport(id, version, revision) {
 const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'none'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'");
   const origin = `http://${host}:${server.address().port}`;
 
   try {
@@ -207,7 +212,15 @@ const server = createServer(async (req, res) => {
       res.writeHead(204);
       return res.end();
     }
+    if (url.pathname === '/api/video-jobs' && ['GET', 'POST'].includes(req.method)) {
+      const { videoJobsRoute } = await import('./video-jobs.mjs');
+      return await videoJobsRoute(req, res, send, origin);
+    }
     const path = url.pathname.replace(/\/$/, '') || '/';
+    if (req.method === 'GET' && path.startsWith('/api/assets/') && existsSync(join(webRoot, 'scripts/shared-assets/routes.mjs'))) {
+      const { assetRoute } = await import('./shared-assets/routes.mjs');
+      return await assetRoute(req, res, url);
+    }
     const asset = assets.get(pagePaths.has(path) ? '/' : url.pathname);
     if (req.method === 'GET' && asset) {
       const [file, type] = asset;
@@ -229,27 +242,38 @@ const server = createServer(async (req, res) => {
     if (req.method === 'PUT' && deliveryNote) {
       return await saveDeliveryNote(req, res, origin, decodeURIComponent(deliveryNote[1]), url.searchParams.get('file'));
     }
-    if (url.pathname === '/api/video-model' && ['GET', 'PUT'].includes(req.method)) {
+    if (['/api/video-model', '/api/image-model'].includes(url.pathname) && ['GET', 'PUT'].includes(req.method)) {
+      const image = url.pathname === '/api/image-model';
+      const save = image ? saveImagePreference : saveVideoPreference;
+      const describe = image ? publicImage : publicModel;
       const saving = req.method === 'PUT';
       if (saving && req.headers.origin !== origin) return send(res, 403, { error: '请从工作台切换模型' });
-      const catalog = await availableVideos().catch(() => null);
-      if (!catalog) return send(res, 503, { error: '无法读取视频模型，请检查 CLI 版本和授权' });
-      let selected = videoPreference();
+      const result = await (image ? availableImages().then(options => ({ options })) : videoCatalog()).catch(() => null);
+      if (!result) return send(res, 503, { error: '无法读取模型，请检查 CLI 版本和授权' });
+      const { options: catalog, autoUnavailable, manualUnavailable } = result;
+      let selected = image ? imagePreference() : videoPreference();
       if (saving) {
         const option = catalog.find(({ info }) => info.id === url.searchParams.get('id'));
-        if (!option) return send(res, 400, { error: '该模型暂不支持 720P，请刷新目录' });
-        selected = saveVideoPreference(option.spec);
+        if (!option) return send(res, 400, { error: '该规格暂不可用，请刷新目录' });
+        selected = save(option.spec);
       } else if (!selected) {
-        const first = catalog.find(({ info }) => info.tier === 'economy' && info.unit === '秒');
-        if (first) selected = saveVideoPreference(first.spec, true);
+        const first = image ? defaultImage(catalog) : catalog.find(({ info }) => info.auto && info.tier === 'economy');
+        if (first) selected = save(first.spec, true);
       }
-      return send(res, 200, { current: selected && publicModel(selected), options: catalog.map(option => option.info) });
+      return send(res, 200, { autoUnavailable, manualUnavailable, current: selected && describe(selected, catalog), options: catalog.map(option => option.info) });
     }
     if (req.method === 'GET' && url.pathname === '/api/release-update') {
       return send(res, 200, { update: await checkUpdate() });
     }
+    if (req.method === 'GET' && req.url === '/api/cli-status/local') {
+      res.setHeader('Cache-Control', 'no-store');
+      return send(res, 200, await readLocalCliStatus());
+    }
     if (req.method === 'GET' && req.url === '/api/cli-status') {
       return send(res, 200, await readCliStatus());
+    }
+    if (req.method === 'GET' && url.pathname === '/api/creator-level') {
+      return send(res, 200, await readCreatorLevel());
     }
     if (req.method === 'GET' && url.pathname === '/api/cli-authorizations') {
       return send(res, 200, await readCliAuthorizations());

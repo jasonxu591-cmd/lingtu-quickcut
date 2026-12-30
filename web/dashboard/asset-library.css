@@ -1,0 +1,19 @@
+.al-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 30%); gap: 16px; }
+#al-nav { grid-column: 1 / -1; font-weight: 600; color: var(--accent); }
+#al-total, #al-hint { color: var(--muted); line-height: 1.6; }
+#al-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 12px; margin-top: 12px; }
+#al-list button, #al-detail, #al-detail button {
+  background: var(--paper); border: 1px solid var(--line); border-radius: 12px;
+  padding: 12px; overflow-wrap: anywhere; font: inherit; color: inherit;
+}
+#al-list img { display: block; width: 100%; height: 190px; object-fit: contain; margin-bottom: 10px; }
+#al-list button[aria-pressed=true], #al-list button:hover, #al-detail button:hover {
+  background: var(--accent-soft); border-color: var(--accent); color: var(--accent);
+}
+#al-list .has-update::after { content: ' · 可更新'; color: var(--accent); }
+#al-detail { align-self: start; }
+#al-detail:empty { display: none; }
+#al-detail [data-template] { display: flex; gap: 8px; flex-wrap: wrap; }
+#al-detail button { padding: 7px 10px; font-size: .875rem; }
+#al-detail .template-delete:hover { color: #a12121; border-color: currentColor; background: white; }
+@media(max-width: 720px) { .al-layout { grid-template-columns: minmax(0, 1fr); } }

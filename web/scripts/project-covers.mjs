@@ -1,11 +1,30 @@
-import { lstatSync, readdirSync } from 'node:fs';
+import { copyFileSync, lstatSync, readdirSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
+import { run } from './common.mjs';
 
 const imageTypes = new Map([
   ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'], ['.png', 'image/png'], ['.webp', 'image/webp'],
 ]);
 const coverName = /封面|(?:^|[ ._-])(?:cover|poster)/i;
 const ratioName = /(?:^|\D)(\d{1,2})\s*[x×_:-]\s*(\d{1,2})(?=\D|$)/i;
+
+// Use the actual pixels of the generated image. A 1K request can return 768 × 1024.
+export function copyDeliveryCover(source, destination) {
+  // Some FFmpeg builds can read WebP but cannot write it. Keep custom WebP assets intact.
+  if (/\.webp$/i.test(source)) return copyFileSync(source, destination);
+  const input = ['-protocol_whitelist', 'file', '-format_whitelist', 'image2,jpeg_pipe,png_pipe', '-i', source];
+  const size = run('ffprobe', ['-v', 'error', ...input, '-select_streams', 'v:0',
+    '-show_entries', 'stream=width,height', '-of', 'csv=p=0'], { encoding: 'utf8', stdio: 'pipe' });
+  const [width, height] = size.trim().split(',').map(Number);
+  const short = Math.min(width, height);
+  if (short >= 1080 || short * 4 !== Math.max(width, height) * 3) {
+    return copyFileSync(source, destination);
+  }
+  const scale = width < height ? '1080:1440' : '1440:1080';
+  const quality = /\.jpe?g$/i.test(destination) ? ['-pix_fmt', 'yuvj420p', '-q:v', '1'] : [];
+  run('ffmpeg', ['-nostdin', '-v', 'error', '-n', ...input, '-frames:v', '1',
+    '-vf', `scale=${scale}:flags=lanczos,setsar=1`, ...quality, destination]);
+}
 
 export function deliveryCoverFiles(directory) {
   const names = new Set();

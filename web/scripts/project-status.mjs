@@ -65,6 +65,13 @@ function projectIndex() {
         model TEXT NOT NULL,
         tier TEXT NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS image_preferences (
+        id INTEGER PRIMARY KEY,
+        time INTEGER NOT NULL,
+        model TEXT NOT NULL,
+        quality TEXT NOT NULL,
+        resolution TEXT NOT NULL
+      ) STRICT;
       CREATE TABLE IF NOT EXISTS projects (
         archive TEXT NOT NULL,
         id TEXT NOT NULL,
@@ -195,7 +202,7 @@ function importLegacyTask(store, project, taskId) {
 function syncTaskState(store, project, id, action) {
   const path = join(project, '.quickcut-task.json');
   let saved = [];
-  let videoModel;
+  let videoModel, imageModel;
   let projectId;
   try {
     const info = lstatSync(path, { throwIfNoEntry: false });
@@ -210,6 +217,11 @@ function syncTaskState(store, project, id, action) {
       }
       saved = data.records;
       if (typeof data.projectId === 'string' && /^[a-f0-9-]{36}$/.test(data.projectId)) projectId = data.projectId;
+      imageModel = data.imageModel;
+      if (imageModel != null && (typeof imageModel.model !== 'string' || !imageModel.model.trim() ||
+          typeof imageModel.quality !== 'string' || !imageModel.quality.trim() || !/^1k$/i.test(imageModel.resolution))) {
+        throw new Error('任务图片模型记录异常');
+      }
       videoModel = data.videoModel;
       if (videoModel !== undefined && videoModel !== null &&
           (typeof videoModel.model !== 'string' || !videoModel.model.trim() ||
@@ -234,13 +246,17 @@ function syncTaskState(store, project, id, action) {
   }
   // Explicit null protects tasks created before model preferences existed.
   const firstRead = videoModel === undefined;
-  if (firstRead) videoModel = videoPreference(lstatSync(project).birthtimeMs) ?? null;
-  const result = action?.(videoModel);
+  if (firstRead) {
+    const created = lstatSync(project).birthtimeMs;
+    videoModel = videoPreference(created) ?? null;
+    if (!projectId && imageModel === undefined) imageModel = imagePreference(created) ?? null;
+  }
+  const result = action?.(videoModel, imageModel);
   const records = durable();
   if (!projectId || firstRead || JSON.stringify(records) !== JSON.stringify(saved)) {
     try {
       projectId ??= randomUUID();
-      saveProjectData(path, { version: 1, projectId, records, videoModel });
+      saveProjectData(path, { version: 1, projectId, records, videoModel, imageModel: imageModel ?? null });
     } catch (error) {
       if (action) throw error;
       console.warn('无法备份项目任务记录', basename(project), error.code ?? error.name);
@@ -295,7 +311,7 @@ export function markProject(path, state, stage, { note } = {}) {
     throw new Error('剪辑更新只在交付预览或成片时登记');
   }
   if (state === 'ready') {
-    for (const film of findFilms(project)) reviewProject(film.path);
+    for (const film of findFilms(project)) reviewProject(film.path, { strict: true });
   }
   changeTask(project, (store, id) => {
     writeTask(store, id, 'status', { state, stage });
@@ -1004,12 +1020,38 @@ export function saveVideoPreference(spec, initial = false) {
   });
 }
 
+export function imagePreference(time = Date.now()) {
+  return projectIndex().db.prepare('SELECT model, quality, resolution FROM image_preferences WHERE time <= ? ORDER BY time DESC, id DESC LIMIT 1').get(time);
+}
+
+export function saveImagePreference(spec, initial = false) {
+  const store = projectIndex();
+  return writeTransaction(store, () => {
+    const current = imagePreference();
+    if (current && (initial || (current.model === spec.model && current.quality === spec.quality &&
+        current.resolution === spec.resolution))) return current;
+    store.db.prepare('INSERT INTO image_preferences (time, model, quality, resolution) VALUES (?, ?, ?, ?)')
+      .run(Date.now(), spec.model, spec.quality, spec.resolution);
+    return spec;
+  });
+}
+
 export function taskVideoPreference(path) {
+  return taskModelPreference(path, 'video-model');
+}
+
+export function taskDirectory(path) {
   const project = projectFor(resolve(workflowRoot, path));
   const info = project && lstatSync(project, { throwIfNoEntry: false });
   if (!info?.isDirectory()) throw new Error('请指定视频项目归档目录');
+  return project;
+}
+
+export function taskModelPreference(path, kind) {
+  const project = taskDirectory(path);
   const store = projectIndex();
-  const spec = writeTransaction(store, () => syncTaskState(store, project, taskProjectId(project), model => model));
+  const spec = writeTransaction(store, () => syncTaskState(store, project, taskProjectId(project),
+    (video, image) => kind === 'image-model' ? image : video));
   if (!spec) throw new Error('该任务没有记录默认模型，请核对原任务的模型或由用户指定');
-  return { ...spec, resolution: '720P' };
+  return kind === 'image-model' ? { ...spec } : { ...spec, resolution: '720P' };
 }

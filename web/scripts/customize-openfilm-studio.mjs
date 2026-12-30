@@ -1,6 +1,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
+import { installRenderFixes } from './install-openfilm-render.mjs';
 
-const packageUrl = import.meta.resolve('openfilm/package.json');
+const packageUrl = new URL(import.meta.resolve('openfilm/package.json'));
+installRenderFixes(packageUrl);
 const editorPage = new URL('./studio/ui/dist/index.html', packageUrl);
 const installedStyle = /<style id="lingtu-quickcut-studio">[\s\S]*?<\/style>/;
 const installedScript = /<script id="lingtu-quickcut-template">[\s\S]*?<\/script>/;

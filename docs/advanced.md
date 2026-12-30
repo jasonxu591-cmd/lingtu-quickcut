@@ -59,16 +59,16 @@ npm --prefix web run task -- "交付目录/YYYYMMDD_主题" ready "当前工程�
 
 任务状态存储在项目根目录的 `.workflow/projects.sqlite`。升级后会自动读取旧版任务状态文件，备份时请一并保留数据库。
 
-从 V0.6 起，首次在原目录打开新版工作台后，项目中的 `.quickcut-task.json` 保存剪辑状态、删除标记和建档时的视频模型选择，已有成片备注同步到 `.quickcut-delivery-notes.json`。迁移时请完整复制项目，包括隐藏文件，并保留成片在 `03-交付/` 下的相对路径和文件名。运行中的进程不会迁移。换电脑后请重新安装依赖。
+从 V0.6 起，首次在原目录打开新版工作台后，项目中的 `.quickcut-task.json` 保存剪辑状态、删除标记和建档时的视频和图片模型选择，已有成片备注同步到 `.quickcut-delivery-notes.json`。迁移时请完整复制项目，包括隐藏文件，并保留成片在 `03-交付/` 下的相对路径和文件名。运行中的进程不会迁移。换电脑后请重新安装依赖。
 
 ## 安装和使用自己的模板
 
-「剪辑模板」可浏览本地模板。公开版的模板库初始为空。将自己有权使用的模板放在项目根目录的 `templates/<模板名>/`，每个模板需有 `template.json`，至少填写 `id`、`name`、`description` 和相对于模板目录的 `entry`。可选的 `preview.html` 和 `preview.jpg` 用于面板预览。运行 `npm --prefix web run template -- --list` 查看模板，或运行 `npm --prefix web run template -- 模板名 源工程目录 新输出目录` 应用模板。
+「资产库」中的「视频模板」可浏览本地模板。公开版的模板库初始为空。将自己有权使用的模板放在项目根目录的 `templates/<模板名>/`，每个模板需有 `template.json`，至少填写 `id`、`name`、`description` 和相对于模板目录的 `entry`。可选的 `preview.html` 和 `preview.jpg` 用于面板预览。运行 `npm --prefix web run template -- --list` 查看模板，或运行 `npm --prefix web run template -- 模板名 源工程目录 新输出目录` 应用模板。
 
 ### 分享与更新
 
-1. 将鼠标移到模板卡片上，点击右上角的「导出模板包」，核对清单后把 `.quickcut` 文件发给协作者。对方在「剪辑模板」选择「导入模板包」。安装前先确认来源，模板脚本会在套用时运行，具有当前用户的本机文件访问权限。
-2. 可分享的模板使用小写字母、数字、短横线或下划线构成的 ID，填写三段数字版本号、名称、说明和入口 `apply.mjs`。须包含 `README.md`、`preview.html`、`preview.jpg` 或 `thumbnail.jpg` 作为封面。模板包最多 128 个文件、10 MB。仅收录支持的脚本、说明、样式和素材，隐藏文件与符号链接会跳过。导出前请逐项核对文件内容和分发权，勿包含原片、账号或个人资料。
+1. 选中模板卡片，点击详情区的「上传到云端」，核对清单并确认后，让 Agent 从在线模板库获取分享链接。接收方把完整分享链接或已有的 `.quickcut` 文件交给 Agent 安装。安装前先确认来源，模板脚本会在套用时运行，具有当前用户的本机文件访问权限。
+2. 可分享的模板使用小写字母、数字、短横线或下划线构成的 ID，填写三段数字版本号、名称、说明和入口 `apply.mjs`。须包含 `README.md`、`preview.html`、`preview.jpg` 或 `thumbnail.jpg` 作为封面。模板包最多 128 个文件、10 MB。仅收录支持的脚本、说明、样式和素材，隐藏文件与符号链接会跳过。上传前请逐项核对文件内容和分发权，勿包含原片、账号或个人资料。
 3. 云端功能以灵途代做模板服务开放情况为准。直接推送需在启动面板的环境中配置 `LINGTU_CLI_KEY`，可选用 `LINGTU_WORKSPACE_ID` 指定工作区。密钥只保存在本机。也可以登录网页上传模板包。内容变化时自动递增版本末位，确认时可取消向旧版用户分发。新版默认不公开，旧分享链接保留原版本。
 4. 支持更新的安装包和分享链接可在打开模板页、切回页面及页面可见期间每五分钟检查更新。旧安装通过模板包摘要匹配来源。点击新版提示并确认后才安装，旧版备份到本机 `.workflow/template-backups/`。检测到本地修改会停止覆盖。手动导入同名模板不会覆盖原目录。
 
@@ -163,3 +163,27 @@ lingtu update --skills-directory .agents/skills
 ```
 
 技能更新会写入本地项目目录。维护者发布前可用 `git diff -- .agents/skills` 审查变更。
+
+## 视频智能路由
+
+首次使用默认选择「费用优先 · Auto」。在右上角「生成设置」的「视频」菜单中选择费用优先、均衡或效果优先，再选「智能路由 · Auto」或具体模型。手动选择沿用原视频目录和 CLI。Auto 档位决定候选范围，实际算力以工作区对该镜头的报价为准。启动工作台和执行任务时均需配置灵途创作授权，`LINGTU_CLI_KEY` 和 `LINGTU_WORKSPACE_ID` 应指向同一账号下的目标工作区。
+
+Auto 使用 720P 和固定秒数。首次询价时，灵途创作按实际规格与素材推荐模型，快剪再指定该模型核价。成功后将模型和请求记录保存在归档的 `02-剪辑工程/.video-routing/`。同一归档后续镜头和重试沿用该模型。规格不符、服务不可用或超出预算时停止。不同任务可以选中不同模型。
+
+在项目根目录执行以下命令。将路径替换为实际归档和输入文件路径。输入文件使用视频 input 对象，填写 prompt、ratio、duration 和 audio。参考素材沿用同一工作区上传所得的 mediaIds、referenceImages、referenceVideoFileIds 和 referenceAudioFileIds。省略 model、routingTier 和 useModelAudio，由脚本填写。
+
+```json
+{"prompt":"海浪拍打礁石","ratio":"9:16","duration":5,"audio":true}
+```
+
+```sh
+npm --silent --prefix web run task -- "归档目录" video-model
+npm --silent --prefix web run task -- "归档目录" video-preview "输入文件绝对路径"
+```
+
+预估返回 selected、priceCredits 和 requestId，不创建生成任务或预占算力。核对模型并确认生成授权和算力上限后，才使用下方第一条命令提交，把 requestId 和 priceCredits 替换成该镜头返回的值。第二条命令可查询原任务的状态、预占、实扣和成片链接。提交结果不明时只查询原编号，失败后按项目规则暂停。
+
+```sh
+npm --silent --prefix web run task -- "归档目录" video-submit requestId priceCredits
+npm --silent --prefix web run task -- "归档目录" video-status requestId
+```

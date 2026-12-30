@@ -36,6 +36,53 @@ export async function prepareDelivery(entries, { ratio, platform } = {}, resolve
   return videos;
 }
 
+export async function deliveryFiles(videos, resolveVideo = archivePath) {
+  const files = new Map();
+  for (const video of videos) {
+    const path = video && resolveVideo(video);
+    if (!path || files.has(path)) return { error: '成片重复、已移走或正在处理，请刷新后重新选择' };
+    const name = basename(path);
+    if (!/\.mp4$/i.test(name) || name.length > 200) return { error: '仅支持文件名不超过 200 字符的 MP4 成片' };
+    const info = await stat(path);
+    if (!info.size || info.size > 100 * 1024 ** 2) return { error: `${name} 为空或超过 100 MiB` };
+    if (info.mtimeMs !== video.revision) return { error: '成片已更新，请重新选择' };
+    const directory = dirname(path);
+    const cover = projectCovers(directory).find(item => item.id === video.cover && item.revision === video.coverRevision);
+    if (!cover) return { error: `${name} 的封面缺失或已更新，请重新选择` };
+    const image = await openAsBlob(cover.path, { type: cover.type });
+    if (!image.size || image.size > 10 * 1024 ** 2 || basename(cover.path).length > 200) {
+      return { error: `${name} 的封面须为非空图片，最多 10 MiB，文件名最多 200 字符` };
+    }
+    const plan = publicationPlan(directory);
+    const copies = plan && publicationCopies(await readFile(plan, 'utf8'));
+    const selected = copies?.find(item => item.platform === video.platform && item.copy === video.copy);
+    if (!selected) return { error: `${name} 的发布文案缺失或已更新，请重新选择` };
+    if (selected.copy.length > 5000) return { error: `${name} 的文案超过 5000 字，请更换文案` };
+    files.set(path, {
+      copy: selected.copy,
+      media: [
+        { name, blob: await openAsBlob(path, { type: 'video/mp4' }) },
+        { name: basename(cover.path), blob: image },
+      ],
+    });
+  }
+  return { candidates: [...files.values()] };
+}
+
+export async function deliveryFingerprints(candidates) {
+  const fingerprints = [];
+  const seen = new Set();
+  for (const { media: [{ blob }] } of candidates) {
+    const hash = createHash('sha256');
+    for await (const chunk of blob.stream()) hash.update(chunk);
+    const sha256 = hash.digest('hex');
+    if (seen.has(sha256)) return { error: '本批有内容相同的视频，请去重后提交' };
+    seen.add(sha256);
+    fingerprints.push({ size: blob.size, sha256 });
+  }
+  return { fingerprints };
+}
+
 export async function submitDelivery(input, resolveVideo = archivePath, request = fetch) {
   const { target, videos, key, workspace } = input ?? {};
   const id = typeof target === 'string' && target.trim().match(/^(?:https:\/\/create\.ailingtu\.cn\/delivery\/project\/)?([a-z0-9]{12})(?:\/?(?:[?#].*)?)$/)?.[1];
@@ -70,35 +117,8 @@ export async function submitDelivery(input, resolveVideo = archivePath, request 
       if (result?.ok === true && result.no === no) return { ok: true, no, remaining: result.remaining };
       return { error: '撤回结果未确认，请核对交付页', uncertain: true };
     }
-    const files = new Map();
-    for (const video of videos) {
-      const path = video && resolveVideo(video);
-      if (!path || files.has(path)) return { error: '成片重复、已移走或正在处理，请刷新后重新选择' };
-      const name = basename(path);
-      if (!/\.mp4$/i.test(name) || name.length > 200) return { error: '仅支持文件名不超过 200 字符的 MP4 成片' };
-      const info = await stat(path);
-      if (!info.size || info.size > 100 * 1024 ** 2) return { error: `${name} 为空或超过 100 MiB` };
-      if (info.mtimeMs !== video.revision) return { error: '成片已更新，请重新选择' };
-      const directory = dirname(path);
-      const cover = projectCovers(directory).find(item => item.id === video.cover && item.revision === video.coverRevision);
-      if (!cover) return { error: `${name} 的封面缺失或已更新，请重新选择` };
-      const image = await openAsBlob(cover.path, { type: cover.type });
-      if (!image.size || image.size > 10 * 1024 ** 2 || basename(cover.path).length > 200) {
-        return { error: `${name} 的封面须为非空图片，最多 10 MiB，文件名最多 200 字符` };
-      }
-      const plan = publicationPlan(directory);
-      const copies = plan && publicationCopies(await readFile(plan, 'utf8'));
-      const selected = copies?.find(item => item.platform === video.platform && item.copy === video.copy);
-      if (!selected) return { error: `${name} 的发布文案缺失或已更新，请重新选择` };
-      if (selected.copy.length > 5000) return { error: `${name} 的文案超过 5000 字，请更换文案` };
-      files.set(path, {
-        copy: selected.copy,
-        media: [
-          { name, blob: await openAsBlob(path, { type: 'video/mp4' }) },
-          { name: basename(cover.path), blob: image },
-        ],
-      });
-    }
+    const { candidates, error } = await deliveryFiles(videos, resolveVideo);
+    if (error) return { error };
     if (input.update !== undefined) {
       const { no, file, previousCopy } = input.update ?? {};
       if (videos.length !== 1 || !Number.isSafeInteger(no) || no < 1 ||
@@ -116,17 +136,9 @@ export async function submitDelivery(input, resolveVideo = archivePath, request 
       if (result?.ok === true && typeof result.changed === 'boolean') return { ok: true, changed: result.changed };
       return { error: uncertain, uncertain: true };
     }
-    const fingerprints = [];
-    const candidates = [...files.values()];
-    const seen = new Set();
-    for (const { media: [{ blob }] } of candidates) {
-      const hash = createHash('sha256');
-      for await (const chunk of blob.stream()) hash.update(chunk);
-      const sha256 = hash.digest('hex');
-      if (seen.has(sha256)) return { error: '本批有内容相同的视频，请去重后提交' };
-      seen.add(sha256);
-      fingerprints.push({ size: blob.size, sha256 });
-    }
+    const hashes = await deliveryFingerprints(candidates);
+    if (hashes.error) return hashes;
+    const { fingerprints } = hashes;
     const check = await post('check', JSON.stringify({ id, videos: fingerprints }), { 'Content-Type': 'application/json' });
     if (!check.ok) return { error: `查重失败（HTTP ${check.status}），未上传，请核对任务和服务版本` };
     const { matches } = await check.json();

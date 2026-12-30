@@ -3,10 +3,21 @@ import { prepareDelivery, submitDelivery } from './delivery-submit.mjs';
 
 async function run() {
   const { values } = parseArgs({ options: {
+    list: { type: 'boolean' }, project: { type: 'string' },
     check: { type: 'boolean' }, recall: { type: 'string' }, submit: { type: 'boolean' }, target: { type: 'string' }, workspace: { type: 'string' },
     'update-copy': { type: 'string' }, 'file-id': { type: 'string' }, 'previous-copy': { type: 'string' },
     platform: { type: 'string' }, ratio: { type: 'string' },
   } });
+  if (values.list) {
+    if (Object.keys(values).some(key => !['list', 'project'].includes(key)))
+      return { error: '--list 只支持按 --project 过滤，不能同时提交或修改交付' };
+    const { listProjects } = await import('./project-status.mjs');
+    const projects = listProjects({ refresh: true }).filter(p => p.delivery?.count > 0 &&
+      (values.project === undefined || p.id === values.project));
+    return projects.sort((a, b) => b.delivery.updatedAt - a.delivery.updatedAt)
+      .flatMap(p => p.delivery.files.map(file => ({ project: p.id, file, revision: p.delivery.fileTimes[file] })));
+  }
+  if (values.project !== undefined) return { error: '--project 仅用于 --list' };
   if (values.check && (values.submit || values.recall !== undefined || values['update-copy'] !== undefined))
     return { error: '只读查重不能与提交、修改或撤回同时使用' };
   if (values.recall !== undefined) {

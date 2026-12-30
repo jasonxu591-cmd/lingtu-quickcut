@@ -38,15 +38,68 @@ export function inspectTimeline(folder) {
   return { pictures: pictures.length, audioClips: sounds.length, cuts, notes };
 }
 
-export function reviewProject(folder) {
+const EXTERNAL_SRC = /^(?:https?:|data:|blob:)/i;
+
+function localSrcPath(src) {
+  if (typeof src !== 'string') return null;
+  const clean = src.split('#')[0].split('?')[0].trim();
+  if (!clean || EXTERNAL_SRC.test(clean)) return null;
+  return clean;
+}
+
+export function findMissingMedia(folder) {
+  const { doc } = readFilmFile(readFileSync(join(folder, 'film.html'), 'utf8'));
+  if (!doc) throw new Error('OpenFilm 无法解析时间线，请检查 film.html');
+  const clips = doc.tracks.filter(t => !t.hidden).flatMap(t => t.clips).filter(c => !c.disabled);
+  const missing = [];
+  const seen = new Set();
+  for (const clip of clips) {
+    const rel = localSrcPath(clip.src);
+    if (!rel || seen.has(rel)) continue;
+    seen.add(rel);
+    if (!existsSync(resolve(folder, rel))) missing.push(rel);
+  }
+  return missing;
+}
+
+export function cleanStaleMediaIndex(folder) {
+  const mediaFile = join(folder, '.openfilm', 'media.json');
+  if (!existsSync(mediaFile)) return 0;
+  try {
+    const data = JSON.parse(readFileSync(mediaFile, 'utf8'));
+    if (!data?.files || typeof data.files !== 'object') return 0;
+    const html = existsSync(join(folder, 'film.html')) ? readFileSync(join(folder, 'film.html'), 'utf8') : '';
+    let removed = 0;
+    for (const [rel, meta] of Object.entries(data.files)) {
+      if (meta?.gone && !existsSync(resolve(folder, rel)) && !html.includes(rel)) {
+        delete data.files[rel];
+        removed += 1;
+      }
+    }
+    if (removed > 0) writeFileSync(mediaFile, JSON.stringify(data, null, 1) + '\n', 'utf8');
+    return removed;
+  } catch {
+    return 0;
+  }
+}
+
+export function reviewProject(folder, { strict = false } = {}) {
+  cleanStaleMediaIndex(folder);
+  const missingMedia = findMissingMedia(folder);
+  if (missingMedia.length) {
+    const message = `工程 film.html 引用了不存在的本地文件：${missingMedia.join('、')}（可能是打开中的 Studio 预览页把旧轨道自动合回了，请关闭旧预览页、清理 .openfilm/history 后重新写入 film.html）`;
+    if (strict) throw new Error(message);
+    console.error(message);
+  }
   try {
     const report = inspectTimeline(folder);
     const { pictures, audioClips, cuts, notes } = report;
     console.log(`剪辑复核 · ${pictures} 个画面片段，${audioClips} 个独立声音片段。核对字幕、遮挡和动作连续性。`);
     if (cuts.length) console.log('画面入点（秒）', cuts.slice(0,8).join(' '), cuts.length > 8 ? '…' : '');
     for (const note of notes.slice(0,6)) console.log(note);
-    return report;
+    return { ...report, missingMedia };
   } catch (error) {
+    if (strict) throw error;
     console.warn('时间线检查未完成', error.message);
     return null;
   }
@@ -98,5 +151,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (!process.argv[2]) throw new Error('请指定剪辑工程目录');
   const folder = resolve(root, process.argv[2]);
   if (!existsSync(join(folder,'film.html'))) throw new Error('工程缺少 film.html');
-  console.log(JSON.stringify(inspectTimeline(folder), null, 2));
+  cleanStaleMediaIndex(folder);
+  const report = inspectTimeline(folder);
+  const missingMedia = findMissingMedia(folder);
+  console.log(JSON.stringify({ ...report, missingMedia }, null, 2));
+  if (missingMedia.length) {
+    throw new Error(`缺失本地媒体文件：${missingMedia.join('、')}`);
+  }
 });

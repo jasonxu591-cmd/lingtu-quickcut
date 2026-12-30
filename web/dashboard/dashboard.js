@@ -1,9 +1,10 @@
 import './components/release-update.js';
-import { setupVideoModel } from './components/video-model.js';
+import { setupModels } from './components/video-model.js';
 import { publicationCopyText } from './publication-copy.js';
+import { createVideoJobs, editTaskEntries } from './video-jobs.js';
 import { createProductLibrary } from './product-library.js';
 import { createDropdown } from './components/dropdown.js';
-import { refreshAuthorizations } from './components/cli-status.js';
+import { refreshAuthorizations, refreshCreatorLevel } from './components/cli-status.js';
 import { confirmAction } from './components/confirm-dialog.js';
 
 const taskStates = {
@@ -24,17 +25,17 @@ const filterLabels = {
 };
 const views = Array.from(document.querySelectorAll('.top a[data-view]'));
 const brandLink = document.querySelector('.top .brand');
+const creatorView = document.querySelector('#creator-view');
 const authorizationView = document.querySelector('#authorization-view');
+const jobs = createVideoJobs({ element, showToast, taskStates, confirmAction });
 const products = createProductLibrary({ element, appendActionIcon, showToast });
-const templateView = document.querySelector('#template-view');
-const templateList = document.querySelector('#templates');
-const templateStatus = document.querySelector('#template-status');
 const templatePreview = document.querySelector('#template-preview');
 const templatePreviewTitle = document.querySelector('#template-preview-title');
 const templatePreviewFrame = document.querySelector('#template-preview-frame');
 const archiveView = document.querySelector('#archive-view');
 const filters = document.querySelector('#filters');
 const deliverySummary = document.querySelector('#delivery-summary');
+const archiveFilter = document.querySelector('.archive-filter');
 const archiveDateFilter = document.querySelector('#archive-date-filter');
 const batchActions = document.querySelector('#archive-batch');
 const batchCount = document.querySelector('#archive-batch-count');
@@ -94,13 +95,12 @@ let projects = [];
 let listedDates;
 let previewSelection;
 let noteSelection;
-let view = 'templates';
-let refreshingTemplates;
+let view;
 let connected = false;
 let projectEvents;
 let toastTimeout;
 
-setupVideoModel(showToast);
+setupModels(showToast);
 
 function showToast(message) {
   clearTimeout(toastTimeout);
@@ -120,10 +120,23 @@ templatePreview.addEventListener('click', event => {
   }
 });
 
+let assetModule;
+function toggleAssets(visible) {
+  const container = document.querySelector('#asset-view');
+  container.hidden = !visible;
+  if (visible) {
+    assetModule ??= import('./asset-library.js');
+    assetModule.then(m => { if (!container.hidden) m.openLibrary({ render: templateActions, updates, onLoad: checkUpdates }); }).catch(() => showToast('资产库加载失败，请刷新工作台'));
+  } else assetModule?.then(m => m.stopPreview());
+}
 function showViewFromLocation() {
   const path = location.pathname.replace(/\/$/, '');
-  const current = views.find(link => link.pathname === path) ?? views.find(link => link.dataset.view === 'templates');
+  if (path === '/templates') history.replaceState(history.state, '', '/assets' + location.search + location.hash);
+  const current = views.find(link => link.pathname === path) ?? views.find(link => link.dataset.view === 'assets');
   if (current.dataset.view !== view) {
+    archiveFilter.open = false;
+    archiveControls.edit.defaultFilter = undefined;
+    search.value = '';
     archiveDateFilter.querySelector(':popover-open')?.hidePopover();
     if (templatePreview.open) templatePreview.close();
     if (publicationPreview.open) publicationPreview.close();
@@ -132,11 +145,12 @@ function showViewFromLocation() {
     if (preview.open) preview.close();
   }
   view = current.dataset.view;
-  const isTemplateView = view === 'templates';
   const isAuthorizationView = view === 'authorizations';
-  templateView.hidden = !isTemplateView;
+  creatorView.hidden = view !== 'creator-level';
+  toggleAssets(view === 'assets');
+  jobs.setVisible(view === 'video-jobs');
   products.setVisible(view === 'products');
-  archiveView.hidden = isTemplateView || isAuthorizationView || view === 'products';
+  archiveView.hidden = view === 'video-jobs' || view === 'assets' || !creatorView.hidden || isAuthorizationView || view === 'products';
   authorizationView.hidden = !isAuthorizationView;
   document.title = `灵途快剪 · ${current.dataset.title ?? current.textContent}`;
   for (const link of views) {
@@ -147,11 +161,21 @@ function showViewFromLocation() {
     projectEvents?.close();
     projectEvents = undefined;
     projectList.querySelector('[popover]:popover-open')?.hidePopover();
-    if (isAuthorizationView) void refreshAuthorizations();
-    else if (isTemplateView) void refreshTemplates();
+    if (!creatorView.hidden) void refreshCreatorLevel();
+    else if (isAuthorizationView) void refreshAuthorizations();
     return;
   }
   archiveView.setAttribute('aria-label', current.textContent);
+  const linkedTask = new URLSearchParams(location.search).get('project');
+  if (linkedTask || search.dataset.linkedTask) {
+    search.value = linkedTask ?? '';
+    if (linkedTask) {
+      search.dataset.linkedTask = linkedTask;
+      archiveControls[view].date = '';
+      archiveFilter.open = true;
+    }
+    else delete search.dataset.linkedTask;
+  }
   render();
   connectProjectEvents();
 }
@@ -160,9 +184,13 @@ for (const link of [brandLink, ...views]) {
   link.addEventListener('click', event => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    if (location.pathname === link.pathname) return;
+    if (location.pathname === link.pathname) {
+      if (view === 'assets') toggleAssets(true);
+      return;
+    }
     history.pushState(null, '', link.pathname);
     showViewFromLocation();
+    if (!creatorView.hidden) creatorView.querySelector('h1').focus();
     if (view === 'authorizations') authorizationView.querySelector('h1').focus();
   });
 }
@@ -173,8 +201,7 @@ for (const [state, label] of Object.entries(filterLabels)) {
   button.textContent = label;
   button.addEventListener('click', () => {
     const url = new URL(location.href);
-    if (state === 'editing') url.searchParams.delete('status');
-    else url.searchParams.set('status', state);
+    url.searchParams.set('status', state);
     if (url.href === location.href) return;
     history.pushState(null, '', url);
     render();
@@ -190,12 +217,9 @@ function element(tag, text, className) {
   return node;
 }
 
-const cloudLink = document.querySelector('#cloud-link');
-const cloudFile = document.querySelector('#cloud-file');
 const cloudStatus = document.querySelector('#cloud-status');
-const libraryLink = document.querySelector('#cloud-library');
 let transferring = false;
-async function transferTemplate(kind, body, id = '') {
+async function transferTemplate(kind, id) {
   if (transferring) return;
   transferring = true;
   const push = kind === 'push';
@@ -204,16 +228,8 @@ async function transferTemplate(kind, body, id = '') {
   const audience = { label: '向已安装旧版的人提供本次更新（含脚本和素材）', checked: true };
   async function request(confirm = '') {
     const response = await fetch('/api/templates/transfer', {
-      method: 'POST', headers: { kind, id, confirm, base, audience: base && base !== "first" && audience.checked ? "installed" : "private" }, body,
+      method: 'POST', headers: { kind, id, confirm, base, audience: base && base !== "first" && audience.checked ? "installed" : "private" },
     });
-    if (response.ok && kind === 'export' && confirm) {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(await response.blob());
-      a.download = id + '.quickcut';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-      return;
-    }
     const result = await response.json();
     if (!response.ok) throw Error(result.error);
     return result;
@@ -223,7 +239,7 @@ async function transferTemplate(kind, body, id = '') {
     const pkg = await request();
     base = pkg.base;
     cloudStatus.textContent = '';
-    if (push && !pkg.canPush) kind = 'export';
+    if (push && !pkg.canPush) throw Error('无法上传，请检查灵途代做授权后重试。');
     if (pkg.unchanged && pkg.version === pkg.localVersion) {
       showToast('内容没有变化，已是最新版本 v' + pkg.version);
       return;
@@ -232,101 +248,47 @@ async function transferTemplate(kind, body, id = '') {
     const hint = pkg.unchanged ? '云端已有相同内容，仅同步本地版本号。'
       : updating ? '新版默认不公开，旧版本与原分享链接保留。取消勾选可仅保存私有版本。'
       : upgrade ? '更新会替换本地模板并备份旧版。脚本会在套用时运行，请确认来源可信。'
-      : kind === 'export'
-      ? !push ? '可以把模板包发给协作者，请先确认文件不含私人素材或账号信息。' : '未能读取灵途代做授权。可先导出模板包，再到在线模板库点击「上传模板包」。请确认文件不含私人素材或账号信息。'
-      : push
-      ? `将推送至灵途代做（${pkg.workspace}），仅自己可见。请确认下列文件不含私人素材和账号信息。`
-      : '模板中的脚本会在套用时运行，可访问本机文件。请核对来源，仅安装可信模板。';
+      : `将上传至灵途代做（${pkg.workspace}），仅自己可见。请确认下列文件不含私人素材和账号信息。`;
     if (!await confirmAction({
       title: pkg.prior || upgrade ? pkg.name + ' · v' + (pkg.prior && !pkg.unchanged ? pkg.prior : pkg.localVersion) + ' → v' + pkg.version : pkg.name + ' · v' + pkg.version,
       option: updating ? audience : undefined,
       message: [hint, '', ...pkg.files, '', 'SHA-256 ' + pkg.sha].join('\n'),
-      confirmLabel: pkg.unchanged ? '同步版本号' : updating ? '确认更新' : upgrade ? '信任并更新' : kind === 'export' ? '导出模板包' : push ? '确认推送' : '信任并安装',
+      confirmLabel: pkg.unchanged ? '同步版本号' : updating ? '确认更新' : upgrade ? '信任并更新' : '确认上传',
     })) return;
-    cloudStatus.textContent = kind === 'export' ? '正在导出…' : push ? '正在推送…' : '正在安装…';
+    cloudStatus.textContent = push ? '正在上传…' : '正在安装…';
     await request(pkg.sha);
-    if (kind === 'export') {
-      cloudStatus.textContent = !push ? '模板包已导出。' : '请打开在线模板库，上传刚下载的 .quickcut 文件。';
-      return;
-    }
-    if (kind === 'link') cloudLink.value = '';
-    await refreshingTemplates;
-    await refreshTemplates();
-    cloudStatus.textContent = updating || upgrade ? '「' + pkg.name + '」已更新至 v' + pkg.version : push ? `「${pkg.name}」已推送，可在在线模板库中分享。` : `已安装「${pkg.name}」`;
+    await (await assetModule).sync();
+    cloudStatus.textContent = updating || upgrade ? '「' + pkg.name + '」已更新至 v' + pkg.version : `「${pkg.name}」已上传到云端。`;
   } catch (error) {
     cloudStatus.textContent = error.message;
   } finally {
     transferring = false;
   }
 }
-document.querySelector('#template-cloud').addEventListener('submit', event => {
-  event.preventDefault();
-  void transferTemplate('link', cloudLink.value);
-});
-document.querySelector('#cloud-import').addEventListener('click', () => cloudFile.click());
-cloudFile.addEventListener('change', () => {
-  const file = cloudFile.files[0];
-  cloudFile.value = '';
-  if (!file) return;
-  if (file.size > 10 * 1024 * 1024 + 100) cloudStatus.textContent = '模板包不能超过 10 MB';
-  else void transferTemplate('file', file);
-});
-
-function templateCard(template) {
-  const card = element('li', '', 'template-card');
-  card.dataset.template = template.id;
-  if (template.thumbnail) {
-    const image = element('img', '', 'template-thumbnail');
-    image.alt = '';
-    image.loading = 'lazy';
-    image.decoding = 'async';
-    image.src = template.thumbnail;
-    card.append(image);
+function templateActions(template, actions, detail) {
+  const { id, name } = template;
+  function add(label, onClick, cls) {
+    const control = element('button', label, cls);
+    control.type = 'button';
+    control.setAttribute('aria-haspopup', 'dialog');
+    control.addEventListener('click', onClick);
+    actions.append(control);
+    return control;
   }
-  const details = element('div', '', 'template-details');
-  const actions = element('div', '', 'delivery-actions template-actions');
-  actions.setAttribute('role', 'group');
-  actions.setAttribute('aria-label', '模板操作');
-  details.append(element('h2', template.name, 'name'), element('p', template.description));
-  if (template.preview) {
-    const preview = element('button', '', 'template-preview-trigger');
-    preview.type = 'button';
-    preview.setAttribute('aria-label', `查看「${template.name}」预览`);
-    preview.setAttribute('aria-haspopup', 'dialog');
-    preview.addEventListener('click', () => {
-      templatePreviewTitle.textContent = template.name;
-      templatePreviewFrame.title = `${template.name}样式预览`;
-      templatePreviewFrame.src = template.preview;
-      templatePreview.showModal();
-    });
-    card.append(preview);
-  }
-  const push = element('button', '', 'delivery-action template-push');
-  push.title = '推送到在线模板库';
-  push.setAttribute('aria-haspopup', 'dialog');
-  appendActionIcon(push, 'M12 21V10m-4 4 4-4 4 4M5 17a5 5 0 0 1 1-10 7 7 0 0 1 13 2 4 4 0 0 1 0 8');
-  push.type = 'button';
-  push.setAttribute('aria-label', '推送「' + template.name + '」到在线模板库');
-  push.addEventListener('click', () => transferTemplate('push', undefined, template.id));
-  const save = element('button', '', 'delivery-action template-export');
-  save.type = 'button';
-  save.title = '导出模板包';
-  save.setAttribute('aria-label', '导出「' + template.name + '」模板包');
-  save.setAttribute('aria-haspopup', 'dialog');
-  appendActionIcon(save, 'M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4');
-  save.addEventListener('click', () => transferTemplate('export', undefined, template.id));
-  actions.append(save, push);
-  const remove = element('button', '', 'delivery-action template-delete');
-  remove.title = '删除模板';
-  remove.dataset.action = 'trash';
-  appendActionIcon(remove, 'M3 6h18M10 11v6m4-6v6M5 6l1 14h12l1-14M9 6V3h6v3');
-  remove.type = 'button';
-  remove.dataset.deleteTemplate = template.id;
-  remove.disabled = deletingTemplates.has(template.id);
-  remove.setAttribute('aria-label', `删除「${template.name}」模板`);
-  remove.setAttribute('aria-haspopup', 'dialog');
-  remove.addEventListener('click', () => deleteTemplate(template, remove, card));
-  actions.append(remove);
+  if (template.preview) add('放大预览', () => {
+    templatePreviewTitle.textContent = name;
+    templatePreviewFrame.title = name + '样式预览';
+    templatePreviewFrame.src = template.preview;
+    templatePreview.showModal();
+  }, 'al-main-action');
+  add('', () => transferTemplate('push', id), 'template-push');
+  const remove = add('删除', () => deleteTemplate(template, remove), 'template-delete');
+  remove.setAttribute('aria-label', '删除模板「' + name + '」');
+  add('', () => transferTemplate('upgrade', id), 'template-upgrade');
+  remove.dataset.deleteTemplate = id;
+  remove.disabled = deletingTemplates.has(id);
+  actions.dataset.template = id;
+  applyUpdate(actions, updates.get(id));
   const meta = element('div', '', 'template-meta');
   if (template.version) meta.append(element('span', `v${String(template.version).replace(/^v/i, '')}`));
   if (template.updatedAt) {
@@ -335,12 +297,13 @@ function templateCard(template) {
     time.dateTime = date.toISOString();
     meta.append(time);
   }
-  details.append(meta);
-  card.append(actions, details);
-  return card;
+  const hint = detail.querySelector('#al-hint');
+  const info = element('section', '', 'template-info');
+  info.append(element('h3', '模板说明'), hint, meta);
+  detail.append(info);
 }
 
-async function deleteTemplate(template, button, card) {
+async function deleteTemplate(template, button) {
   if (deletingTemplates.has(template.id)) return;
   const confirmed = await confirmAction({
     title: '删除模板',
@@ -353,25 +316,26 @@ async function deleteTemplate(template, button, card) {
   try {
     const response = await fetch(`/api/templates/${encodeURIComponent(template.id)}/trash`, { method: 'POST' });
     if (!response.ok) throw new Error((await response.json()).error);
-    card.remove();
     showToast(`已将「${template.name}」模板移到废纸篓`);
-    await refreshingTemplates;
-    await refreshTemplates();
+    await (await assetModule).sync();
   } catch (error) {
     showToast(error.message);
   } finally {
     deletingTemplates.delete(template.id);
-    for (const control of templateList.querySelectorAll('[data-delete-template]')) {
+    for (const control of document.querySelectorAll('[data-delete-template]')) {
       if (control.dataset.deleteTemplate === template.id) control.disabled = false;
     }
   }
 }
 
-function refreshTemplates() {
-  refreshingTemplates ??= loadTemplates().finally(() => {
-    refreshingTemplates = undefined;
-  });
-  return refreshingTemplates;
+const updates = new Map();
+function applyUpdate(actions, info) {
+  const push = actions.querySelector('.template-push');
+  push.textContent = info?.pushed ? '更新云端模板' : '上传到云端';
+  push.title = info?.pushed ? '云端 v' + info.pushed : '上传到在线模板库，默认仅自己可见';
+  const upgrade = actions.querySelector('.template-upgrade');
+  upgrade.hidden = !info?.available;
+  upgrade.textContent = info?.available ? '更新本地模板至 v' + info.available : '';
 }
 
 let checkSerial = 0;
@@ -382,53 +346,22 @@ async function checkUpdates() {
     if (!response.ok) throw Error();
     const {results,offline} = await response.json();
     if (serial !== checkSerial) return;
-    for (const card of templateList.children) {
-      const id = card.dataset.template;
-      const info = results.find(item=>item.id===id);
-      const push = card.querySelector('.template-push');
-      if (info?.pushed) {
-        push.title = '更新在线模板库 · 云端 v' + info.pushed;
-        push.querySelector('path').setAttribute('d','M20 11a8 8 0 0 0-14-5L3 9m0-6v6h6M4 13a8 8 0 0 0 14 5l3-3m0 6v-6h-6');
-        push.setAttribute('aria-label','更新「' + card.querySelector('h2').textContent + '」到在线模板库');
-      }
-      const old = card.querySelector('.template-upgrade');
-      if (!info?.available) {
-        if(!offline) old?.remove();
-        continue;
-      }
-      const badge = old || element('button','','template-upgrade');
-      badge.type='button';
-      badge.textContent = '更新至 v' + info.available;
-      badge.setAttribute('aria-haspopup','dialog');
-      if (!old) {
-        badge.addEventListener('click',()=>transferTemplate('upgrade',undefined,id));
-        card.append(badge);
-      }
+    if (!offline) updates.clear();
+    for (const info of results) updates.set(info.id, info);
+    const actions = document.querySelector('#al-detail [data-template]');
+    if (actions) applyUpdate(actions, updates.get(actions.dataset.template));
+    for (const card of document.querySelectorAll('#al-list [data-key^="templates/"]')) {
+      const available = updates.get(card.dataset.key.slice('templates/'.length))?.available;
+      card.classList.toggle('has-update', !!available);
     }
-    libraryLink.title = offline ? '部分更新检查失败，请稍后重试' : '';
-  } catch { libraryLink.title = '暂时无法检查模板更新'; }
+    if (offline) console.warn('部分模板更新检查失败');
+  } catch { console.warn('暂时无法检查模板更新'); }
 }
-setInterval(()=>{if(view==='templates' && !document.hidden && !transferring)void checkUpdates()}, 300000);
-document.addEventListener('visibilitychange',()=>{
-  if(view==='templates' && !document.hidden && !transferring)void checkUpdates();
-});
-
-async function loadTemplates() {
-  try {
-    const response = await fetch('/api/templates');
-    if (!response.ok) throw new Error('无法读取模板库');
-    const { templates, library } = await response.json();
-    if (library) libraryLink.href = library;
-    templateList.replaceChildren(...templates.map(templateCard));
-    void checkUpdates();
-    templateStatus.hidden = templates.length > 0;
-    templateStatus.textContent = '暂无剪辑模板';
-  } catch {
-    templateStatus.textContent = '无法读取模板库，请刷新重试';
-    templateStatus.hidden = false;
-  }
+function checkVisibleTemplates() {
+  if (view === 'assets' && !document.hidden && !transferring) void checkUpdates();
 }
-
+setInterval(checkVisibleTemplates, 300000);
+document.addEventListener('visibilitychange', checkVisibleTemplates);
 function deliveryArtifacts(project, file) {
   const slash = file.lastIndexOf('/');
   return project.delivery.artifacts?.[slash >= 0 ? file.slice(0, slash) : '.'];
@@ -631,50 +564,26 @@ async function openEditNotes(project) {
   }
 }
 
-function editTask(project, version, title) {
-  const { exportProgress } = project;
-  let state = project.state;
-  if (state === 'exporting' && exportProgress?.version && exportProgress.version !== version?.id) {
-    state = exportProgress.retry ? 'interrupted' : 'ready';
-  }
-  if (['editing', 'exporting', 'paused', 'interrupted'].includes(state)) {
-    return { project, version, title, state };
-  }
-  const files = project.delivery?.files ?? [];
-  const grouped = project.versions.length > 1 || version?.id.startsWith('latest/');
-  const fileTimes = project.delivery?.fileTimes ?? {};
-  const currentVersion = version?.id === 'latest' || version?.id.startsWith('latest/');
-  const matching = files.filter(file => (!grouped || file.startsWith(`${version.id}/`)) &&
-    (!currentVersion || (fileTimes[file] ?? 0) >= (version.updatedAt ?? 0)));
-  const current = matching.filter(file => file.startsWith('latest/'));
-  const exportedFile = (current.length ? current : matching)
-    .reduce((newest, file) => (fileTimes[file] ?? 0) > (fileTimes[newest] ?? -1) ? file : newest, undefined);
-  return { project, version, title, exportedFile, state: exportedFile ? 'exported' : state };
-}
-
 function render() {
   const controls = archiveControls[view];
   if (!controls) return;
   const delivery = view === 'delivery';
   const status = new URLSearchParams(location.search).get('status');
-  const filter = buttons.has(status) ? status : 'editing';
+  let filter = buttons.has(status) ? status : 'editing';
   filters.hidden = delivery;
   deliverySummary.hidden = !delivery;
   archiveView.classList.toggle('delivery-view', delivery);
-  const editTasks = projects.filter(project => !project.editTaskDeleted).flatMap(project => {
-    if (project.versions.length < 2) {
-      return [editTask(project, project.versions[0], project.title)];
-    }
-    return project.versions.map(version => editTask(
-      project,
-      version,
-      version.label.replace(/^\d{2}[-_ ]+/, '') || version.label,
-    ));
-  });
+  const editTasks = editTaskEntries(projects);
   const counts = new Map();
   for (const { state } of editTasks) {
     const category = taskStates[state]?.filter;
     if (category) counts.set(category, (counts.get(category) ?? 0) + 1);
+  }
+  if (!status && !delivery && counts.size) {
+    if (!controls.defaultFilter || (!controls.selected.size && !counts.has(controls.defaultFilter))) {
+      controls.defaultFilter = ['editing', 'ready', 'attention', 'exported'].find(key => counts.has(key));
+    }
+    filter = controls.defaultFilter ?? filter;
   }
   for (const [state, button] of buttons) {
     const count = counts.get(state) ?? 0;
@@ -687,6 +596,10 @@ function render() {
   const available = delivery ? deliveryEntries() : editTasks;
   updateArchiveDateFilter(available, controls);
   const { date, selected } = controls;
+  const filtered = Boolean(query || date);
+  archiveFilter.hidden = !available.length && !filtered;
+  archiveFilter.classList.toggle('active', filtered);
+  archiveFilter.querySelector('summary').textContent = filtered ? '已筛选' : '筛选';
   const days = Number(date);
   const today = days ? projectDay.format() : '';
   let from = date;
@@ -832,12 +745,6 @@ function editCard(entry) {
     if (version) button.dataset.version = version.id;
     tools.append(button);
   }
-  if (project.hasEditDirectory) {
-    addArtifact('folder', '目录',
-      'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18',
-      () => manageDirectory(project, 'edit', 'folder', version ? { version: version.id } : undefined),
-      managing.has(project.id));
-  }
   const hasCovers = coverSource.covers.length > 0;
   const hasPlan = version?.hasPublicationPlan || delivered?.hasPublicationPlan;
   if (hasCovers || hasPlan) {
@@ -909,13 +816,6 @@ async function copyTaskLocations(entries) {
 
 function editTaskActions(project, version, title) {
   const root = element('div', '', 'project-more');
-  const copy = actionButton(project, 'copy-location', '', false, () => copyTaskLocations([{ project, version, title }]));
-  copy.className = 'project-card-action';
-  copy.title = '复制任务定位';
-  copy.setAttribute('aria-label', `复制「${title}」的任务定位`);
-  if (version) copy.dataset.version = version.id;
-  appendActionIcon(copy, 'M8 8h11a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2ZM3 16a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v2');
-
   const trigger = element('button', '⋯', 'project-card-action project-more-trigger');
   trigger.type = 'button';
   trigger.title = '更多操作';
@@ -927,6 +827,20 @@ function editTaskActions(project, version, title) {
   const menu = element('div', '', 'project-more-menu');
   menu.popover = 'auto';
   trigger.popoverTargetElement = menu;
+  const copy = actionButton(project, 'copy-location', '复制任务定位', false, () => {
+    menu.hidePopover();
+    void copyTaskLocations([{ project, version, title }]);
+  });
+  if (version) copy.dataset.version = version.id;
+  menu.append(copy);
+  if (project.hasEditDirectory) {
+    const folder = actionButton(project, 'folder', '打开目录', managing.has(project.id), () => {
+      menu.hidePopover();
+      void manageDirectory(project, 'edit', 'folder', version ? { version: version.id } : undefined);
+    });
+    if (version) folder.dataset.version = version.id;
+    menu.append(folder);
+  }
   if (project.hasEditNotes) {
     const notes = actionButton(project, 'edit-notes', '剪辑记录', false, () => {
       menu.hidePopover();
@@ -946,7 +860,7 @@ function editTaskActions(project, version, title) {
       trigger.focus({ preventScroll: true });
     }
   });
-  root.append(copy, trigger, menu);
+  root.append(trigger, menu);
   return root;
 }
 
@@ -1460,6 +1374,17 @@ function connectProjectEvents() {
   };
 }
 
-search.addEventListener('input', render);
+archiveFilter.addEventListener('toggle', () => {
+  if (archiveFilter.open) search.focus({ preventScroll: true });
+});
+search.addEventListener('input', () => {
+  if (search.dataset.linkedTask) {
+    delete search.dataset.linkedTask;
+    const url = new URL(location.href);
+    url.searchParams.delete('project');
+    history.replaceState(null, '', url);
+  }
+  render();
+});
 window.addEventListener('popstate', showViewFromLocation);
 showViewFromLocation();

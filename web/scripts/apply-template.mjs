@@ -1,5 +1,5 @@
 import { reviewProject } from './edit-review.mjs';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { root, run, cli } from './common.mjs';
 import { trackProject } from './project-status.mjs';
@@ -18,7 +18,7 @@ function recordTemplate(output, { id, name, version }) {
   writeFileSync(path, JSON.stringify({ ...manifest, template: { ...template, id, name, version } }, null, 2) + '\n');
 }
 
-cli(() => {
+cli(async () => {
   const templates=readTemplates();
   const [name,source,out]=process.argv.slice(2);
   if(!name||name==='--list'){console.log(templates.map(t=>`${t.name} (${t.id}) — ${t.description}`).join('\n'));return;}
@@ -31,9 +31,16 @@ cli(() => {
     throw new Error('模板入口必须位于模板目录内');
   }
   const output = resolve(root, out);
+  const flags = process.argv.slice(5);
+  const library = existsSync(new URL('./shared-assets/index.mjs', import.meta.url))
+    ? await import('./shared-assets/index.mjs') : null;
+  if (!library && flags.some(f => f.startsWith('--assets') && f !== '--assets=off')) {
+    throw new Error('此安装未包含公共素材库');
+  }
   trackProject(output, `应用${t.name}模板`, () => {
     run(process.execPath, [entry, resolve(root, source), output]);
     recordTemplate(output, t);
+    library?.templateAssets(output, flags, t);
     reviewProject(output);
   });
 });

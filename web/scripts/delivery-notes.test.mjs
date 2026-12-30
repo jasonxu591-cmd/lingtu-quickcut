@@ -147,3 +147,23 @@ test('upgrade converts the old absolute archive key and survives a second startu
   assert.equal(moved.prepare('SELECT count(*) AS n FROM task_records').get().n, 1);
   moved.close();
 });
+
+test('task defaults stay independent and older tasks do not inherit later image choices', async t => {
+  const api = await load(workspace(t, tmpdir()));
+  const dir = join(api.archive, id);
+  const old = join(api.archive, other);
+  const image = { model: 'photo', resolution: '1k', quality: 'auto' };
+  const video = { model: 'movie', priceTier: 'economy' };
+  api.saveVideoPreference(video);
+  api.saveImagePreference(image);
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(old);
+  writeFileSync(join(old, '.quickcut-task.json'), JSON.stringify({ version: 1, videoModel: video, records: [] }));
+  assert.throws(() => api.taskModelPreference(old, 'image-model'), /没有记录/);
+  assert.deepEqual(api.taskVideoPreference(old), { ...video, resolution: '720P' });
+  assert.deepEqual(api.taskModelPreference(dir, 'image-model'), image);
+  api.saveImagePreference({ ...image, quality: 'high' });
+  api.saveVideoPreference({ ...video, priceTier: 'balanced' });
+  assert.deepEqual(api.taskModelPreference(dir, 'image-model'), image);
+  assert.deepEqual(api.taskVideoPreference(dir), { ...video, resolution: '720P' });
+});

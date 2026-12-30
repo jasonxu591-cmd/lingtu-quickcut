@@ -2,7 +2,7 @@ import { reviewFilm, reviewSummary, saveReview } from './edit-review.mjs';
 import { copyFileSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, sep } from 'node:path';
 import { cli, prepareOpenfilmProject } from './common.mjs';
-import { deliveryCoverFiles } from './project-covers.mjs';
+import { copyDeliveryCover, deliveryCoverFiles } from './project-covers.mjs';
 import { archivedEditNotes, markProject, projectExportTarget, trackProject } from './project-status.mjs';
 import { verifyVideo } from './verify.mjs';
 
@@ -121,7 +121,7 @@ async function exportFilm({ project, path, delivery, plan, revision, duration, p
       files.push({ name: planName });
     }
     for (const { name, path: cover } of deliveryCoverFiles(path)) {
-      copyFileSync(cover, join(staging, name));
+      copyDeliveryCover(cover, join(staging, name));
       files.push({ name });
     }
     if (previous && basename(previous) !== video) files.push({ name: basename(previous), remove: true });

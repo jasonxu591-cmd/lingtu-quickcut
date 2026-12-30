@@ -152,6 +152,7 @@ export function createProductLibrary({ element, appendActionIcon, showToast }) {
     const counts = { physical: 0, digital: 0 };
     for (const product of products) counts[product.product_type]++;
     if (!counts[type]) type = counts.physical ? 'physical' : 'digital';
+    searchIcon.hidden = products.length < 2 && !search.value;
     filters.hidden = !counts.physical || !counts.digital;
     filters.replaceChildren(...['physical', 'digital'].map(kind => {
       const tab = button(kind === 'physical' ? '实体' : '虚拟', () => {
@@ -317,7 +318,7 @@ export function createProductLibrary({ element, appendActionIcon, showToast }) {
   }
 
   async function remove(product, asset) {
-    if (busy || !await confirmAction({
+    if (!await confirmAction({
       title: '将图片移到废纸篓？',
       message: product.id + ' · ' + asset.id + ' · ' + asset.title,
       confirmLabel: '移到废纸篓',
@@ -369,7 +370,9 @@ export function createProductLibrary({ element, appendActionIcon, showToast }) {
     return section;
   }
 
-  async function refresh(removal) {
+  let lastIndex, backgroundRequest;
+  async function refresh(removal, background = false) {
+    if (removal && backgroundRequest) await backgroundRequest;
     if (busy) return;
     busy = true;
     if (!groups.children.length) groups.append(element('p', '正在读取产品素材…', 'empty-state'));
@@ -382,11 +385,16 @@ export function createProductLibrary({ element, appendActionIcon, showToast }) {
       const response = await fetch(endpoint);
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
+      const index = JSON.stringify(data.products);
+      if (background && (dialog.open || view.hidden || index === lastIndex)) return;
+      lastIndex = index;
       products = data.products;
       controls.hidden = !products.length;
       if (products.length) render();
-      else groups.replaceChildren(element('p', '还没有产品。把商家分享码或实拍素材交给 Agent，整理入库后刷新。', 'empty-state'));
+      else groups.replaceChildren(element('p', '还没有产品。把商家分享码或实拍素材交给 Agent，入库后会自动显示。', 'empty-state'));
     } catch (error) {
+      if (background && lastIndex) return;
+      lastIndex = undefined;
       controls.hidden = true;
       groups.replaceChildren(element('p', error.message || '产品库暂时无法读取，请刷新重试。', 'empty-state'));
     } finally {
@@ -394,6 +402,13 @@ export function createProductLibrary({ element, appendActionIcon, showToast }) {
     }
   }
 
+  function refreshVisible() {
+    if (!busy && !view.hidden && !document.hidden && !dialog.open && !document.querySelector('dialog[open], :popover-open')) {
+      backgroundRequest = refresh(null, true).finally(() => { backgroundRequest = undefined; });
+    }
+  }
+  window.addEventListener('focus', refreshVisible);
+  setInterval(refreshVisible, 60000);
   return {
     setVisible(visible) {
       view.hidden = !visible;
