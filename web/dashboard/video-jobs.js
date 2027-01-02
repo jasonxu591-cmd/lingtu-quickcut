@@ -7,7 +7,7 @@ const notices = {
   apply: '先申请成为灵途创作人，再领取视频任务。',
   pending: '创作人申请审核中，审核通过后即可接单。',
   rejected: '创作人申请未通过，请更新申请资料。',
-  signed_out: '请先登录灵途代做，再领取视频任务。',
+  signed_out: '请先登录灵途创作，再领取视频任务。',
   unavailable: '暂时无法读取视频任务，稍后自动重试。',
 };
 const available = job => ['available', 'offered'].includes(job.state);

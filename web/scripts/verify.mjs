@@ -23,7 +23,7 @@ async function verify(folder) {
   const file = join(folder, `${basename(folder)}.mp4`);
   const manifest = JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8'));
   const report = verifyVideo(file, manifest);
-  report.review = await reviewFilm(file, report.fps);
+  report.review = await reviewFilm(file, report.fps, { folder, duration:report.duration });
   writeFileSync(join(folder,'verification.json'),JSON.stringify(report,null,2));
   console.log(JSON.stringify(report,null,2));
 }

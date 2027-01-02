@@ -1,23 +1,21 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { hasAppleTimingConflict, installRenderFixes } from './install-openfilm-render.mjs';
+import { installRenderFixes } from './install-openfilm-render.mjs';
 
 const pkg = new URL(import.meta.resolve('openfilm/package.json'));
 const lib = 'plugins/film/lib/';
 
-test('只识别已验证的 Apple Silicon 与 FFmpeg 组合', () => {
-  const banner = 'ffmpeg version 9.0.1 Copyright (c)';
-  assert.ok(hasAppleTimingConflict(banner, 'darwin', 'arm64'));
-  for (const text of ['', 'write EPIPE', 'ffmpeg version 9.0.10 ', 'ffmpeg version 9.1 ']) {
-    assert.equal(hasAppleTimingConflict(text, 'darwin', 'arm64'), false);
-  }
-  assert.equal(hasAppleTimingConflict(banner, 'win32', 'arm64'), false);
-  assert.equal(hasAppleTimingConflict(banner, 'darwin', 'x64'), false);
+test('1.0.0 原生保留低延迟标记并写入准确帧率和 BT.709', async () => {
+  const { surfaceMetadata } = await import(new URL(lib + 'surface-encoder.mjs', pkg));
+  const tags = surfaceMetadata({ num: 30000, den: 1001 });
+  assert.match(tags, /tick_rate=60000\/1001:/);
+  assert.doesNotMatch(tags, /fixed_frame_rate_flag/);
+  assert.match(tags, /colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0/);
 });
 
 test('重复安装不改动已修复文件，拒绝未知版本和不匹配的实现', t => {
@@ -84,7 +82,7 @@ test('强制一次表面回退，摘要和机器计时均覆盖两次尝试', in
 });
 
 test('Apple WebCodecs 输出完整的 BT.709 帧序列', integration, async t => {
-  if (!hasAppleTimingConflict(execFileSync('ffmpeg', ['-version'], { encoding: 'utf8' }))) {
+  if (process.platform !== 'darwin' || process.arch !== 'arm64') {
     return t.skip('本机不属于本次修复的组合');
   }
   const { render } = await import(new URL(lib + 'render.mjs', pkg));
@@ -102,8 +100,8 @@ test('Apple WebCodecs 输出完整的 BT.709 帧序列', integration, async t =>
   execFileSync('ffmpeg', ['-v', 'error', '-xerror', '-i', out, '-f', 'null', '-']);
 });
 
-test('自动模式在编码前退出冲突路径，使用新的兼容页面', integration, async t => {
-  if (!hasAppleTimingConflict(execFileSync('ffmpeg', ['-version'], { encoding: 'utf8' }))) {
+test('Mac 自动模式直接跳过 WebCodecs，无需回退', integration, async t => {
+  if (process.platform !== 'darwin' || process.arch !== 'arm64') {
     return t.skip('本机不属于本次修复的组合');
   }
   const { render } = await import(new URL(lib + 'render.mjs', pkg));
@@ -113,10 +111,10 @@ test('自动模式在编码前退出冲突路径，使用新的兼容页面', in
     workers: 1, fps: 24, gpuFrames: 'auto', out: join(folder, 'auto.mp4'),
     onEncoder: encoder => encoders.push(encoder),
   });
-  assert.equal(result.renderAttempts, 2);
-  assert.equal(result.drawing.surfaceFallbacks, 1);
+  assert.equal(result.renderAttempts, 1);
+  assert.equal(result.drawing?.surfaceFallbacks ?? 0, 0);
   assert.deepEqual(encoders, ['h264_videotoolbox']);
-  assert.equal(result.lines.filter(line => line.includes('共尝试 2 次')).length, 1);
+  assert.equal(result.lines.filter(line => line.includes('共尝试')).length, 0);
 });
 
 test('旧字幕工程计时包含临时页面清理，递归只生成一次摘要', integration, async t => {
@@ -155,12 +153,11 @@ test('旧字幕工程计时包含临时页面清理，递归只生成一次摘�
 test('命令行重试包含失败准备和等待，不污染下一次计时', integration, async t => {
   const { runFilmCommand } = await import(new URL(lib + 'film-command.mjs', pkg));
   const folder = makeFilm(t);
-  mkdirSync(join(folder, '.openfilm'), { recursive: true });
-  writeFileSync(join(folder, '.openfilm', 'opened'), '');
   const logs = [];
   const host = { cwd: folder, say: line => logs.push(line) };
   let interrupted = false;
   const options = {
+    noStudio: true,
     workers: 1, fps: 24, gpuFrames: false, out: join(folder, 'retry.mp4'),
     onChunkRoute(route) {
       if (route?.state === 'started' && !interrupted) {
@@ -176,6 +173,7 @@ test('命令行重试包含失败准备和等待，不污染下一次计时', in
   assert.ok(result.elapsedMs >= 1000);
   assert.ok(Math.abs(performance.now() - start - result.elapsedMs) < 250);
   const next = await runFilmCommand('render', [folder], options, host);
+  assert.equal(existsSync(join(folder, '.openfilm', 'opened')), false);
   assert.equal(next.renderAttempts, 1);
   assert.equal(Object.getOwnPropertySymbols(options).length, 0);
 });

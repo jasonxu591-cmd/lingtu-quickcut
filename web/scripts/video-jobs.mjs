@@ -210,7 +210,7 @@ export function videoJobs({ request = fetch, credential = () => origin === produ
     const { op = 'list', requestId = randomUUID() } = action;
     const key = await credential();
     if (!key && op === 'list') return { state: 'signed_out', jobs: [] };
-    valid(key, '请先登录灵途代做');
+    valid(key, '请先登录灵途创作');
     async function call(params, body, download = false) {
       const headers = { Authorization: 'Bearer ' + key };
       const binary = body instanceof Blob;

@@ -26,6 +26,8 @@ const launcherProject = createHash('sha256')
   .digest('hex');
 const pagePaths = new Set(['/', '/assets', '/templates', '/tasks', '/delivery', '/products', '/authorizations', '/creator-level', '/video-jobs']);
 const assets = new Map([
+  ['/private-review.js', ['private-review.js','text/javascript; charset=utf-8']],
+  ['/frame-feedback.js', ['frame-feedback.js','text/javascript; charset=utf-8']],
   ['/video-jobs.js', ['video-jobs.js', 'text/javascript; charset=utf-8']],
   ['/video-jobs.css', ['video-jobs.css', 'text/css; charset=utf-8']],
   ['/asset-library.js', ['asset-library.js','text/javascript; charset=utf-8']],
@@ -212,6 +214,14 @@ const server = createServer(async (req, res) => {
       res.writeHead(204);
       return res.end();
     }
+    if (url.pathname === '/api/private-review') {
+      const { reviewRoute } = await import('./private-review.mjs');
+      return await reviewRoute(req,res,send,origin,url);
+    }
+    if (url.pathname === '/api/frame-feedback') {
+      const {feedbackRoute}=await import('./frame-feedback.mjs');
+      return await feedbackRoute(req,res,send,origin,url);
+    }
     if (url.pathname === '/api/video-jobs' && ['GET', 'POST'].includes(req.method)) {
       const { videoJobsRoute } = await import('./video-jobs.mjs');
       return await videoJobsRoute(req, res, send, origin);
@@ -284,6 +294,15 @@ const server = createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/templates/updates') {
       if (req.headers.origin !== origin) return send(res, 403, { error: '请从本地模板库操作' });
       return send(res, 200, await templateUpdates());
+    }
+    if (req.method === 'POST' && url.pathname === '/api/assets/motion-transfer') {
+      if (req.headers.origin !== origin) return send(res, 403, { error: '请从本地资产库操作' });
+      try {
+        const { motionTransfer } = await import('./shared-assets/motion-cloud.mjs');
+        return send(res, 200, await motionTransfer(req));
+      } catch (error) {
+        return send(res, 400, { error: error instanceof RangeError ? error.message : '未能确认同步结果，请检查网络和云端模板' });
+      }
     }
     if (req.method === 'POST' && url.pathname === '/api/templates/transfer') {
       if (req.headers.origin !== origin) return send(res, 403, { error: '请从本地模板库操作' });
@@ -493,5 +512,6 @@ const server = createServer(async (req, res) => {
 
 server.listen(port, host, () => {
   syncProjects = watchProjectArchive(broadcastProjects);
+  void import("./private-review.mjs").then(({watchReviews})=>watchReviews()).catch(()=>console.error("无法启动审片同步，请检查依赖"));
   console.log(`剪辑任务面板 http://${host}:${server.address().port}`);
 });

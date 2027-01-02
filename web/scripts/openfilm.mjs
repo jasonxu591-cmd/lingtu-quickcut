@@ -63,7 +63,13 @@ cli(async () => {
     if (help) return openfilm([command, help], webRoot);
     const [folder, ...args] = words;
     const path = resolve(root, folder ?? 'web/output/demo');
-    const runCommand = () => openfilm([command, ...args], path);
+    const runCommand = async () => {
+      if (command === 'render') {
+        const { preflight } = await import('./edit-review.mjs');
+        await preflight(path);
+      }
+      return openfilm([command, ...args], path);
+    };
     const stage = { look: '检查画面', render: '渲染成片' }[command];
     if (!stage) return runCommand();
     const activeState = command === 'render' ? 'exporting' : 'editing';

@@ -239,7 +239,7 @@ async function transferTemplate(kind, id) {
     const pkg = await request();
     base = pkg.base;
     cloudStatus.textContent = '';
-    if (push && !pkg.canPush) throw Error('无法上传，请检查灵途代做授权后重试。');
+    if (push && !pkg.canPush) throw Error('无法上传，请检查灵途创作授权后重试。');
     if (pkg.unchanged && pkg.version === pkg.localVersion) {
       showToast('内容没有变化，已是最新版本 v' + pkg.version);
       return;
@@ -248,7 +248,7 @@ async function transferTemplate(kind, id) {
     const hint = pkg.unchanged ? '云端已有相同内容，仅同步本地版本号。'
       : updating ? '新版默认不公开，旧版本与原分享链接保留。取消勾选可仅保存私有版本。'
       : upgrade ? '更新会替换本地模板并备份旧版。脚本会在套用时运行，请确认来源可信。'
-      : `将上传至灵途代做（${pkg.workspace}），仅自己可见。请确认下列文件不含私人素材和账号信息。`;
+      : `将上传至灵途创作（${pkg.workspace}），仅自己可见。请确认下列文件不含私人素材和账号信息。`;
     if (!await confirmAction({
       title: pkg.prior || upgrade ? pkg.name + ' · v' + (pkg.prior && !pkg.unchanged ? pkg.prior : pkg.localVersion) + ' → v' + pkg.version : pkg.name + ' · v' + pkg.version,
       option: updating ? audience : undefined,
@@ -840,6 +840,28 @@ function editTaskActions(project, version, title) {
     });
     if (version) folder.dataset.version = version.id;
     menu.append(folder);
+  }
+  if (version && /^latest(?:[\\/]|$)/.test(version.id)) {
+    const feedback=actionButton(project,'feedback','圈选反馈',project.busy,async()=>{
+      menu.hidePopover();
+      trigger.focus({preventScroll:true});
+      try {
+        const {openFeedback}=await import('./frame-feedback.js');
+        openFeedback(project,version,title);
+      } catch {showToast('圈选功能加载失败，请检查工作台服务版本');}
+    });
+    feedback.setAttribute('aria-haspopup','dialog');
+    feedback.dataset.version=version.id;
+    const screen=actionButton(project,'screen','私密审片',project.busy,async()=>{
+      menu.hidePopover();
+      trigger.focus({preventScroll:true});
+      try {
+        const {openReview}=await import('./private-review.js');
+        openReview(project,version,title);
+      } catch {showToast('审片功能加载失败，请检查工作台服务版本');}
+    });
+    screen.setAttribute('aria-haspopup','dialog');
+    menu.append(feedback,screen);
   }
   if (project.hasEditNotes) {
     const notes = actionButton(project, 'edit-notes', '剪辑记录', false, () => {

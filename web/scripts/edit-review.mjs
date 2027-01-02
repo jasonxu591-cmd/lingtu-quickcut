@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -94,15 +94,26 @@ export function reviewProject(folder, { strict = false } = {}) {
   try {
     const report = inspectTimeline(folder);
     const { pictures, audioClips, cuts, notes } = report;
-    console.log(`剪辑复核 · ${pictures} 个画面片段，${audioClips} 个独立声音片段。核对字幕、遮挡和动作连续性。`);
-    if (cuts.length) console.log('画面入点（秒）', cuts.slice(0,8).join(' '), cuts.length > 8 ? '…' : '');
-    for (const note of notes.slice(0,6)) console.log(note);
+    console.error(`剪辑复核 · ${pictures} 个画面片段，${audioClips} 个独立声音片段。核对字幕、遮挡和动作连续性。`);
+    if (cuts.length) console.error('画面入点（秒）', cuts.slice(0,8).join(' '), cuts.length > 8 ? '…' : '');
+    for (const note of notes.slice(0,6)) console.error(note);
     return { ...report, missingMedia };
   } catch (error) {
     if (strict) throw error;
     console.warn('时间线检查未完成', error.message);
     return null;
   }
+}
+
+export async function preflight(folder) {
+  const missingMedia = findMissingMedia(folder);
+  if (missingMedia.length) throw new Error('缺失本地媒体文件：' + missingMedia.join('、'));
+  const { runFilmCommand } = await import(new URL('film-command.mjs', lib));
+  const result = await runFilmCommand('look', [], { check:true, noStudio:true }, { cwd:folder });
+  if (!result.ok) throw new Error('工程检查失败：' + result.lines.join('\n'));
+  const report = inspectTimeline(folder);
+  if (!report.pictures) throw new Error('工程没有启用的画面片段');
+  return { ...report, missingMedia, checks:result.lines };
 }
 
 function measureAudio(file) {
@@ -115,13 +126,31 @@ function measureAudio(file) {
 }
 
 // Advisory only. Full decode and duration checks in verifyVideo remain mandatory.
-export async function reviewFilm(file, fps) {
+export async function reviewFilm(file, fps, options) {
   const report = { checkedAt: new Date().toISOString(), findings: null, audio: null, warnings: [] };
   try {
     const [n, d = 1] = fps.split('/').map(Number);
     if (!Number.isFinite(n/d) || n/d <= 0) throw new Error('无效帧率');
     const { watch } = await import(new URL('watch.mjs', lib));
-    report.findings = await watch(file, { fps:n/d });
+    let preview;
+    if (options) {
+      const { reviewFrames } = await import(new URL('samples.mjs', lib));
+      const { folder, duration } = options;
+      const cache = join(folder,'.openfilm','cache','quickcut-review');
+      mkdirSync(cache,{recursive:true});
+      const dir = mkdtempSync(join(cache,'frames-'));
+      const frames = reviewFrames(0, Math.max(1, Math.round(duration*n/d)), n/d, inspectTimeline(folder).cuts);
+      preview = { dir, frames, thumbnail:'scale=480:480:force_original_aspect_ratio=decrease' };
+    }
+    report.findings = await watch(resolve(file), { fps:n/d, preview, onFrames(checked, decoded) {
+      report.checkedFrames = checked;
+      report.decodedFrames = decoded;
+    } });
+    if (preview) {
+      report.samples = preview.frames.map((frame,i) => ({ seconds:+(frame*d/n).toFixed(3), file:join(preview.dir,i+'.png') }))
+        .filter(sample => existsSync(sample.file));
+      if (report.samples.length !== preview.frames.length) report.warnings.push('部分抽帧缺失，请复核成片。');
+    }
   } catch {
     report.warnings.push('逐帧检查未完成，请人工复看。');
   }
@@ -147,15 +176,10 @@ export function saveReview(folder, report) {
   writeFileSync(join(folder, 'film-review.json'), JSON.stringify(report, null, 2) + '\n');
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) cli(() => {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) cli(async () => {
   if (!process.argv[2]) throw new Error('请指定剪辑工程目录');
   const folder = resolve(root, process.argv[2]);
   if (!existsSync(join(folder,'film.html'))) throw new Error('工程缺少 film.html');
   cleanStaleMediaIndex(folder);
-  const report = inspectTimeline(folder);
-  const missingMedia = findMissingMedia(folder);
-  console.log(JSON.stringify({ ...report, missingMedia }, null, 2));
-  if (missingMedia.length) {
-    throw new Error(`缺失本地媒体文件：${missingMedia.join('、')}`);
-  }
+  console.log(JSON.stringify(await preflight(folder), null, 2));
 });

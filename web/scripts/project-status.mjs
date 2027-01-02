@@ -396,7 +396,7 @@ function directories(path) {
   return entries(path).filter(entry => entry.isDirectory()).map(entry => join(path, entry.name));
 }
 
-function findFilms(project) {
+export function findFilms(project) {
   const edits = sectionDirectory(project, 'edit');
   if (!edits) return [];
   const latest = join(edits, 'latest');

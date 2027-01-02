@@ -1,4 +1,4 @@
-const tiers = { economy: '费用优先', balanced: '均衡', quality: '效果优先' };
+const tiers = { economy: '经济档', balanced: '标准档', quality: '旗舰档' };
 const inputs = { text: '文字', image: '图片', video: '视频', audio: '音频' };
 const price = item => (item.variable ? '约 ' : '') + item.credits +
   (item.maxCredits > item.credits ? '–' + item.maxCredits : '') + ' 算力/' + item.unit;

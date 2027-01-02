@@ -1,7 +1,7 @@
-import { reviewFilm, reviewSummary, saveReview } from './edit-review.mjs';
+import { preflight, reviewFilm, reviewSummary, saveReview } from './edit-review.mjs';
 import { copyFileSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, sep } from 'node:path';
-import { cli, prepareOpenfilmProject } from './common.mjs';
+import { cli, requireMediaTools } from './common.mjs';
 import { copyDeliveryCover, deliveryCoverFiles } from './project-covers.mjs';
 import { archivedEditNotes, markProject, projectExportTarget, trackProject } from './project-status.mjs';
 import { verifyVideo } from './verify.mjs';
@@ -27,11 +27,12 @@ const renderPhases = {
 };
 
 async function renderVideo(path, output, reportStage) {
-  prepareOpenfilmProject(path);
+  requireMediaTools();
   process.chdir(path);
   process.env.OPENFILM_NO_BROWSER = '1';
   let lastFrameUpdate = 0;
   const result = await runFilmCommand('render', [], {
+    noStudio: true,
     subtitles: true,
     out: output,
     onProgress(done, total) {
@@ -48,6 +49,7 @@ async function renderVideo(path, output, reportStage) {
   }, { cwd: path });
   if (result.ok === false) throw new Error(result.lines.join('\n'));
   for (const line of result.lines) console.log(line);
+  return { elapsedMs:result.elapsedMs, attempts:result.renderAttempts, encoder:result.encoder };
 }
 
 function ensureDeliveryDirectory(project, delivery) {
@@ -87,6 +89,7 @@ function publishFiles(staging, delivery, files, recordExport) {
 
 async function exportFilm({ project, path, delivery, plan, revision, duration, previous, group }, reportStage) {
   reportStage('准备素材和字幕');
+  await preflight(path);
   const film = join(path, 'film.html');
   const timeline = readFileSync(film, 'utf8');
   const { doc } = readFilmFile(timeline);
@@ -102,11 +105,12 @@ async function exportFilm({ project, path, delivery, plan, revision, duration, p
   const staging = mkdtempSync(join(project, '.export-'));
   try {
     const output = join(staging, video);
-    await renderVideo(path, output, reportStage);
+    const timing = await renderVideo(path, output, reportStage);
     reportStage('校验成片 · 完整解码');
     const verified = verifyVideo(output, { width: doc.stage.w, height: doc.stage.h, duration });
     reportStage('逐帧检查与响度测量');
-    const review = await reviewFilm(output, verified.fps);
+    const review = await reviewFilm(output, verified.fps, { folder:path, duration:verified.duration });
+    review.render = timing;
     const latestSrt = await captions();
     if (srt !== latestSrt || statSync(film).mtimeMs !== revision || readFileSync(film, 'utf8') !== timeline) {
       throw new TaskExportError('导出期间工程或字幕有更新，请确认当前工程后重试');

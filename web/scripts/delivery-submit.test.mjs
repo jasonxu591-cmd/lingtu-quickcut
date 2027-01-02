@@ -168,3 +168,25 @@ test('identical bytes at another path are rejected before network access', async
   const result = await submitDelivery({...input,videos:[videos[0],renamed]},resolveVideo,async () => assert.fail());
   assert.match(result.error,/内容相同/);
 });
+
+test('审片交付锁定确认的 MP4，先查重，仅上传封面并使用原审片编号',async()=>{
+  const {createHash}=await import('node:crypto');
+  const review={id:'review-id',revision:5,sha256:createHash('sha256').update('a.mp4').digest('hex')};
+  const request={...input,videos:videos.slice(0,1),review};
+  const calls=[];
+  const result=await submitDelivery(request,resolveVideo,async(url,args)=>{
+    calls.push(url.split('/').pop());
+    assert.equal(args.headers['X-Organization-Id'],'123');
+    if(url.endsWith('/check'))return Response.json({matches:[]});
+    if(url.endsWith('/media')){
+      assert.equal(args.body.get('file').type,'image/jpeg');
+      return Response.json({id:'cover'});
+    }
+    assert.deepEqual(JSON.parse(args.body),{action:'deliver',id:review.id,revision:5,target:'abc123def456',cover:'cover',copy:videos[0].copy});
+    return Response.json({ok:true});
+  });
+  assert.deepEqual(result,{ok:true});
+  assert.deepEqual(calls,['check','media','reviews']);
+  const changed=await submitDelivery({...request,videos:videos.slice(1)},resolveVideo,async()=>assert.fail('不可上传未确认版'));
+  assert.match(changed.error,/确认版不一致/);
+});

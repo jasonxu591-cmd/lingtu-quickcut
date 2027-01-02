@@ -1,6 +1,6 @@
 {
   "name": "openfilm-remix-mvp",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "quickcutChannel": "lingtu",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -18,10 +18,20 @@
     "edit-recording": "node scripts/edit-recording.mjs",
     "emoji": "node scripts/emoji.mjs",
     "template": "node scripts/apply-template.mjs",
-    "review": "node scripts/edit-review.mjs"
+    "review": "node scripts/edit-review.mjs",
+    "benchmark": "node scripts/render-benchmark.mjs",
+    "remake": "node scripts/remake.mjs"
   },
   "dependencies": {
-    "openfilm": "0.5.8"
+    "animejs": "5.1.0",
+    "d3-array": "3.2.4",
+    "d3-geo": "3.1.1",
+    "d3-path": "3.1.0",
+    "d3-shape": "3.2.0",
+    "openfilm": "1.0.0",
+    "qrcode": "1.5.4",
+    "topojson-client": "3.1.0",
+    "world-atlas": "2.0.2"
   },
   "engines": {
     "node": ">=22.13.0"

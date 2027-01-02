@@ -86,7 +86,7 @@ export async function deliveryFingerprints(candidates) {
 export async function submitDelivery(input, resolveVideo = archivePath, request = fetch) {
   const { target, videos, key, workspace } = input ?? {};
   const id = typeof target === 'string' && target.trim().match(/^(?:https:\/\/create\.ailingtu\.cn\/delivery\/project\/)?([a-z0-9]{12})(?:\/?(?:[?#].*)?)$/)?.[1];
-  if (!id) return { error: '请填写灵途代做交付链接或 12 位任务编号' };
+  if (!id) return { error: '请填写灵途创作交付链接或 12 位任务编号' };
   if (input.recall === undefined && (!Array.isArray(videos) || !videos.length || videos.length > 100)) return { error: '每批请选择 1–100 条成片' };
   const token = key || process.env.LINGTU_CLI_KEY;
   if (typeof token !== 'string' || !/^[!-~]+$/.test(token)) return { error: '请在本机环境中配置 LINGTU_CLI_KEY' };
@@ -101,7 +101,7 @@ export async function submitDelivery(input, resolveVideo = archivePath, request 
   pending.add(id);
   let submitting = false;
   try {
-    const post = (route, body, extra = {}) => request(`https://create.ailingtu.cn/api/agent/delivery/${route}`, {
+    const post = (route, body, extra = {}) => request(route === 'reviews' ? 'https://create.ailingtu.cn/api/agent/reviews' : `https://create.ailingtu.cn/api/agent/delivery/${route}`, {
       method: 'POST', headers: { ...headers, ...extra }, body, redirect: 'error', signal: AbortSignal.timeout(180_000),
     });
     if (input.recall !== undefined) {
@@ -139,6 +139,8 @@ export async function submitDelivery(input, resolveVideo = archivePath, request 
     const hashes = await deliveryFingerprints(candidates);
     if (hashes.error) return hashes;
     const { fingerprints } = hashes;
+    if (input.review && (fingerprints.length !== 1 || input.review.sha256 !== fingerprints[0].sha256))
+      return { error: '成片与审片确认版不一致，未提交' };
     const check = await post('check', JSON.stringify({ id, videos: fingerprints }), { 'Content-Type': 'application/json' });
     if (!check.ok) return { error: `查重失败（HTTP ${check.status}），未上传，请核对任务和服务版本` };
     const { matches } = await check.json();
@@ -157,7 +159,7 @@ export async function submitDelivery(input, resolveVideo = archivePath, request 
     for (const [index, { media: attachments, copy }] of candidates.entries()) {
       if (skip.has(index)) continue;
       const uploaded = [];
-      for (const { name, blob } of attachments) {
+      for (const { name, blob } of input.review ? attachments.slice(1) : attachments) {
         const form = new FormData();
         form.append('file', blob, name);
         const response = await post('media', form);
@@ -170,10 +172,13 @@ export async function submitDelivery(input, resolveVideo = archivePath, request 
       }
       items.push({ kind: 'video', files: uploaded, copy });
     }
-    const body = JSON.stringify({ id, items });
+    const body = JSON.stringify(input.review ? {
+      action: 'deliver', id: input.review.id, revision: input.review.revision,
+      target: id, cover: items[0].files[0], copy: items[0].copy,
+    } : { id, items });
     if (Buffer.byteLength(body) > 2_000_000) return { error: '批次文案总量过大，请分批提交' };
     submitting = true;
-    const response = await post('batches', body, { 'Content-Type': 'application/json' });
+    const response = await post(input.review ? 'reviews' : 'batches', body, { 'Content-Type': 'application/json' });
     if (response.ok && (await response.json())?.ok === true)
       return skipped.length ? { ok: true, submitted: items.length, skipped } : { ok: true };
     if (response.status === 409 && (await response.json().catch(() => null))?.code === 'DUPLICATE_VIDEO')

@@ -34,7 +34,7 @@ cli(async () => {
   const flags = process.argv.slice(5);
   const library = existsSync(new URL('./shared-assets/index.mjs', import.meta.url))
     ? await import('./shared-assets/index.mjs') : null;
-  if (!library && flags.some(f => f.startsWith('--assets') && f !== '--assets=off')) {
+  if (!library && flags.some(f => f.startsWith('--finish=') || (f.startsWith('--assets') && f !== '--assets=off'))) {
     throw new Error('此安装未包含公共素材库');
   }
   trackProject(output, `应用${t.name}模板`, () => {

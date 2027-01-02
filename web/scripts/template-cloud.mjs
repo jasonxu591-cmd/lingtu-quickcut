@@ -138,7 +138,7 @@ async function remote(mode, headers, body) {
   if (!res.ok)
     fail(
       {
-        401: '请检查 LINGTU_CLI_KEY 或灵途代做授权',
+        401: '请检查 LINGTU_CLI_KEY 或灵途创作授权',
         403: '无权访问该工作区',
         404: '链接已失效或云端尚未开通模板库',
         409: '云端版本已变化，请刷新后重新确认',
@@ -251,7 +251,7 @@ export async function transfer(req) {
     if (kind === 'link') {
       const link = (await read(req)).toString().trim();
       if (!link.startsWith(library + '#') || !/^[a-f0-9]{64}$/.test(link.slice(library.length + 1)))
-        fail('请粘贴灵途代做的完整模板分享链接');
+        fail('请粘贴灵途创作的完整模板分享链接');
       res = await remote('download', { 'X-Template-Share': link.slice(library.length + 1) });
     } else {
       const current = readTemplates().find((t) => t.id === id);
@@ -292,7 +292,7 @@ export async function transfer(req) {
     else if (confirm && existsSync(statePath(pkg.manifest.id))) rmSync(statePath(pkg.manifest.id));
   } else if (confirm && kind === 'export') return bytes;
   else if (confirm) {
-    if (!key) fail('请检查 LINGTU_CLI_KEY 或灵途代做授权后重新推送');
+    if (!key) fail('请检查 LINGTU_CLI_KEY 或灵途创作授权后重新推送');
     if (!unchanged) {
       const res = await remote(
         'push',

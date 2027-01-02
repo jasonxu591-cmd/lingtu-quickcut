@@ -38,7 +38,7 @@ const labels = {
   signed_in: '已连接',
 };
 const products = {
-  create: '灵途代做',
+  create: '灵途创作',
   paijian: '灵途拍剪',
   lingtuai: '灵途 AI',
   audio: '声音大师',
@@ -307,8 +307,8 @@ const content = creatorPage.querySelector('#creator-content');
 const notices = {
   apply: '成为灵途创作人后，即可查看等级和权益。',
   pending: '创作人申请审核中，审核通过后即可查看等级。',
-  rejected: '创作人申请未通过，请前往灵途代做任务广场查看申请入口。',
-  signed_out: '请先在授权信息中确认灵途代做账号已登录。',
+  rejected: '创作人申请未通过，请前往灵途创作任务广场查看申请入口。',
+  signed_out: '请先在授权信息中确认灵途创作账号已登录。',
   missing: '请先通过「授权信息」中的安装指引安装灵途 CLI。',
   upgrade_required: '请升级灵途 CLI 后再查看创作等级。',
   unavailable: '暂时无法读取创作等级，请刷新重试。',

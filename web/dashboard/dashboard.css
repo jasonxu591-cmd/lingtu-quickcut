@@ -1209,3 +1209,30 @@ body:has(#template-preview[open]) { overflow: hidden; }
 @media (max-width: 340px) {
   .top-inner:has(#release-badge:not([hidden])) { padding-inline: 10px; }
 }
+
+.feedback-dialog { width:min(760px,calc(100% - 24px)); max-height:calc(100dvh - 24px) }
+.feedback-dialog h2 { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.feedback-dialog .confirm-dialog-body { display:grid; gap:12px; min-width:0; grid-template-columns:minmax(0,1fr) }
+.fb-preview { background:#181720; border-radius:10px; display:grid; place-items:center; min-height:150px; overflow:hidden; color:#fff }
+.fb-surface { position:relative; touch-action:none; cursor:crosshair; user-select:none; max-width:100% }
+.fb-surface img { display:block; max-height:46dvh; max-width:100%; width:auto; pointer-events:none }
+.fb-box { position:absolute; border:2px solid #fff; outline:2px solid var(--accent); background:#7651f323; box-shadow:0 0 0 9999px #100b2244; pointer-events:none; box-sizing:border-box }
+.fb-time { display:flex; gap:10px; align-items:center; font-size:14px }
+.fb-time input[type=range] { flex:1; min-width:30px; accent-color:var(--accent) }
+.fb-time input[type=number],.feedback-dialog textarea { color:inherit; border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit }
+.fb-time input[type=number] { width:88px }
+.feedback-dialog textarea { resize:vertical; min-height:62px; width:100%; font-size:14px }
+.fb-tip,.feedback-dialog details { color:var(--muted); font-size:13px }
+.feedback-dialog summary { cursor:pointer }
+.fb-items { display:grid; gap:6px; margin-top:6px }
+.fb-items button { white-space:normal; text-align:left; overflow-wrap:anywhere; height:auto }
+
+.screen-dialog .confirm-dialog-body { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); overflow:auto; overflow-wrap:anywhere }
+.screen-dialog p { margin:0; font-size:13px; color:var(--muted) }
+.screen-dialog [role=status] { color:var(--accent) }
+.screen-dialog input,.screen-dialog textarea { min-width:0; width:100%; font:inherit; font-size:14px; padding:9px; border:1px solid var(--line); border-radius:9px; color:inherit }
+.screen-config label { display:grid; grid-template-columns:76px minmax(0,1fr); gap:8px; align-items:center; margin:6px 0; font-size:14px }
+.screen-invite img { width:156px; display:block; margin:0 auto 12px }
+.screen-invite .copy { width:100%; margin-top:8px }
+.screen-dialog .confirm-dialog-footer { flex-wrap:wrap; gap:8px }
+.screen-dialog [hidden] { display:none }

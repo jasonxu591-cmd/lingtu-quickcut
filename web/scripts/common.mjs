@@ -1,9 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { outerProject, projectAround, PROJECT_DIR } from 'openfilm/kernel/project-folder';
-import { mkdirSync, writeFileSync } from 'node:fs';
-
 export const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const root = dirname(webRoot);
 const mediaTools = ['ffmpeg', 'ffprobe'];
@@ -25,20 +22,11 @@ export function requireMediaTools() {
 export function probe(path) {
   return JSON.parse(run('ffprobe', ['-v', 'error', '-show_format', '-show_streams', '-of', 'json', path], { encoding: 'utf8', stdio: 'pipe' }));
 }
-export function prepareOpenfilmProject(cwd) {
-  requireMediaTools();
-  const project = projectAround(cwd);
-  if (project) {
-    // OpenFilm uses this marker to skip its first-run Studio navigation.
-    const state = join(outerProject(project), PROJECT_DIR);
-    mkdirSync(state, { recursive: true });
-    writeFileSync(join(state, 'opened'), '', { flag: 'a' });
-  }
-}
 export function openfilm(args, cwd) {
   const filmCommand = ['look', 'render'].includes(args[0]);
   if (filmCommand && !args.some(arg => ['-h', '--help'].includes(arg))) {
-    prepareOpenfilmProject(cwd);
+    requireMediaTools();
+    if (!args.includes('--no-studio')) args = [...args, '--no-studio'];
   }
   const command = filmCommand ? ['film', ...args] : args;
   run(process.execPath, [join(webRoot, 'node_modules/openfilm/bin/openfilm.mjs'), ...command], {
